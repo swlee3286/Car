@@ -214,7 +214,8 @@ const COURSES = [
   {t:'J', k:'S', light:1, cross:2},
   {t:'R', geo:[['A',250,-15],['S',60],['A',250,15],['S',140]],
    ev:[{at:5, letter:'B', say:'SK주유소 사거리 커브길을 지나 직선 구간에서 3차로로 변경하세요.'},{at:250, lane:[3], letter:'B', msg:'3차로'}],
-   lm:[[10,'L','SK주유소'],[200,'L','교육청 유아교육진흥원']]},
+   lm:[[10,'L','SK주유소'],[290,'L','교육청 유아교육진흥원']]},
+  {t:'J', k:'S', light:1, cross:3},
   {t:'R', geo:[['S',180]], bridge:90, ev:[{at:30, emerg:1}], lm:[[20,'R','시천교'],[165,'L','시천교']]},
   {t:'R', geo:[['S',130]],
    ev:[{at:10, letter:'C', say:'검암사거리에서는 직진 녹색 유도선을 따라 2차로로 진입하세요. 3차로에서 진입해야 합니다. 교차로 안에서는 차로를 바꾸지 마세요.'},{at:100, lane:[3], letter:'C', msg:'3차로'}],
@@ -244,14 +245,17 @@ const COURSES = [
   {t:'J', k:'R', light:1, entry:[5], exit:3, n:4, opp:4, med:0, cw:1, letter:'C'},
   {t:'R', geo:[['S',240]],
    ev:[{at:10, letter:'E', say:'우회전하면서 3차로로 진입했습니다. 주유소를 지나면서 2차로로 변경하세요.'},{at:200, lane:[2], letter:'E', msg:'2차로'}],
-   lm:[[8,'L','공촌사거리'],[60,'R','주유소'],[190,'L','대인고등학교']]},
+   lm:[[8,'L','공촌사거리'],[60,'R','주유소'],[150,'L','대인고등학교']]},
+  {t:'J', k:'S', light:1, cross:3},
   {t:'R', geo:[['S',160]], lm:[[60,'R','검바위역']]},
   {t:'R', geo:[['S',180]], bridge:90, ev:[{at:20, emerg:1}], lm:[[30,'L','서구 국민체육센터'],[150,'R','시천교']]},
   {t:'R', geo:[['S',200]], ev:[{at:90, letter:'F', say:'교육청 유아교육진흥원 앞 사거리에서 2차로로 진입해 유도선을 따라 1차로로 들어가세요.'}],
    lm:[[40,'L','검암역'],[150,'R','교육청 유아교육진흥원']]},
   {t:'J', k:'S', light:1, cross:3, entry:[2], exit:1, letter:'F', dqMsg:'유아교육진흥원 사거리 유도선 이탈 (2차로에서 진입해야 함)'},
-  {t:'R', geo:[['S',230]], ev:[{at:60, letter:'G', say:'독정사거리, 독정역 앞에서 좌회전합니다. 1차로를 유지하세요.'}],
-   lm:[[60,'L','백석고등학교'],[200,'R','독정역']]},
+  {t:'R', geo:[['S',110]], ev:[{at:30, letter:'G', say:'독정사거리, 독정역 앞에서 좌회전합니다. 1차로를 유지하세요.'}],
+   lm:[[60,'L','백석고등학교']]},
+  {t:'J', k:'S', light:1, cross:2},
+  {t:'R', geo:[['S',140]], lm:[[20,'R','SK주유소'],[110,'R','독정역']]},
   {t:'J', k:'L', light:1, entry:[1], exit:1, n:3, opp:3, med:0, letter:'G'},
   {t:'R', geo:[['S',200]], ev:[{at:10, letter:'H', say:'3차로로 이동한 뒤 서행하며 우회전합니다. 좌측과 우측 안전을 확인하고 학원 안 종료지점으로 진행하세요.'}],
    lm:[[60,'L','백석고가'],[150,'R','당하동']]},
@@ -567,7 +571,7 @@ function newGame(idx) {
   G.idx = idx; G.C = C; G.S = S; G.t = 0; G.mode = 'play'; G.paused = false; G.over = false; G.endAt = 0;
   G.score = 100; G.deds = []; G.toasts = []; G.instr = null; G.dqMsg = null;
   G.cars = []; G.spawnT = 0.5; G.backT = 4; G.oppT = 1; G.emerg = null; G.mirror = null;
-  G.overT = 0; G.lastSpeedDed = -99; G.curbT = -99;
+  G.overT = 0; G.lastSpeedDed = -99; G.curbT = -99; G.needPreview = true; G.noted = new Set();
   G.P = {s: 3, d: p0.n * LW - 1.0, v: 0, thr: 0, brk: 0, latV: 0, sig: 0, sigSince: 0, lookL: -99, lookR: -99, belt: false,
          started: false, lastLC: -99, lcPend: 0, lcT: 0, cntBrake: 0, cntStart: 0, cntSwerve: 0, brakeFlag: false, startFlag: false,
          curJ: null, prevFront: 3 + HALF, h: 0, yaw: 0, dPrev: 0};
@@ -761,6 +765,7 @@ function exitJ(J) {
   const P = G.P; P.curJ = null;
   if (J.k !== 'S') P.sig = 0;
   P.lineIdx = Math.floor(P.d / LW); P.lcPend = 0;
+  if (J.k !== 'S') G.needPreview = true;
   if (J.k !== 'S' && !G.over) toast('✓ ' + ({L: '좌회전', R: '우회전', U: '유턴'}[J.k]) + ' 완료', 'good', 1.8);
 }
 
@@ -948,7 +953,12 @@ function events() {
   for (const e of G.C.events) {
     if (e.done || P.s < e.s) continue;
     e.done = true;
-    if (e.say) { G.instr = {letter: e.letter || '!', text: e.say, t: G.t}; speak(e.say); beep(990, 0.12, 'sine', 0.06); }
+    if (e.say) {
+      let text = e.say;
+      const ti = turnInfo(P.s + HALF);
+      if (ti && e.letter && ti.J.letter === e.letter) { if (ti.n > 1) text += ` ${turnPhrase(ti)}합니다.`; G.needPreview = false; }
+      else if (ti && G.needPreview && ti.n > 1) { text += ` 이후 ${turnPhrase(ti)}합니다.`; G.needPreview = false; }
+      G.instr = {letter: e.letter || '!', text, t: G.t}; speak(text); beep(990, 0.12, 'sine', 0.06); }
     if (e.lane) {
       if (!e.lane.includes(P.lane)) { if (e.dq) dq(e.msg); else deduct(10, `지시 차로 미준수 (${e.msg})`); }
       else toast(`✓ ${e.letter ? e.letter + ' · ' : ''}${e.msg} 확인`, 'good', 1.8);
@@ -997,7 +1007,7 @@ function step(dt) {
     P.yaw = Math.atan2((P.d - prevD) / Math.max(dt, 1e-3), Math.max(P.v, 0.5)) * -1;
   } else { P.v = Math.max(0, P.v - 6 * dt); P.s += P.v * dt; }
   traffic(dt); pedestrians(dt);
-  if (!G.over) { events(); emergency(dt); }
+  if (!G.over) { events(); emergency(dt); turnNotes(); }
   // blinker tick
   const bl = Math.floor(G.t * 3) % 2;
   if (P.sig && bl !== G.lastBl) beep(bl ? 1500 : 1100, 0.03, 'square', 0.035);
@@ -1150,6 +1160,31 @@ function drawMini(c2, C, x, y, w, h, pS, opts = {}) {
   if (pS != null) { const q = posAt(C, pS); const [a, b] = m(q.x, q.y); c2.fillStyle = '#ffcc00'; c2.strokeStyle = '#000'; c2.lineWidth = 2; c2.beginPath(); c2.arc(a, b, 5.5, 0, 7); c2.fill(); c2.stroke(); }
 }
 
+const ORD = ['첫', '두', '세', '네', '다섯', '여섯', '일곱'];
+const TURN_NM = {L: '좌회전', R: '우회전', U: '유턴'};
+function turnInfo(front) {
+  const C = G.C, J = C.juncs.find(j => j.k !== 'S' && j.s0 > front);
+  if (!J) return null;
+  const before = C.juncs.filter(j => j.k === 'S' && j.stopS > front && j.s0 < J.s0).map(j => ({s: j.stopS, kind: '사거리'}))
+    .concat(C.tees.filter(t => t.s - 6 > front && t.s < J.stopS).map(t => ({s: t.s - 6, kind: '삼거리'})))
+    .sort((a, b) => a.s - b.s);
+  return {J, before, n: before.length + 1, nm: TURN_NM[J.k], d: J.stopS - front};
+}
+function turnPhrase(ti) {
+  return ti.n === 1 ? `다음 교차로에서 ${ti.nm}` : `교차로 ${ti.n - 1}개 지나 ${ORD[ti.n - 1] || ti.n} 번째 교차로에서 ${ti.nm}`;
+}
+function turnNotes() {
+  const P = G.P, front = P.s + HALF, ti = turnInfo(front);
+  if (!ti || !ti.before.length) return;
+  const x = ti.before[0];
+  G.noted = G.noted || new Set();
+  if (x.s - front < 40 && !G.noted.has(x.s)) {
+    G.noted.add(x.s);
+    const left = ti.n - 1;
+    toast(`이 ${x.kind}는 직진 · ${ti.nm}은 ${left === 1 ? '다음' : ORD[left - 1] + ' 번째'} 교차로`, 'info', 3.2);
+  }
+}
+
 function nextAction() {
   const P = G.P, C = G.C;
   let best = null;
@@ -1157,7 +1192,8 @@ function nextAction() {
   const J = C.juncs.find(j => j.s0 > P.s);
   if (J && J.s0 - P.s < 320 && (J.entry || J.k !== 'S')) {
     const nm = {S: '직진', L: '좌회전', R: '우회전', U: '유턴'}[J.k];
-    const cand = {d: J.stopS - P.s - HALF, txt: `${nm}${J.entry ? ' · ' + J.entry.join('·') + '차로에서' : ''}`, lanes: J.entry};
+    const ti = J.k !== 'S' ? turnInfo(P.s + HALF) : null, ord = ti && ti.J === J && ti.n > 1 ? `${ORD[ti.n - 1]} 번째 교차로 ` : '';
+    const cand = {d: J.stopS - P.s - HALF, txt: `${ord}${nm}${J.entry ? ' · ' + J.entry.join('·') + '차로에서' : ''}`, lanes: J.entry};
     if (!best || cand.d < best.d) best = cand;
   }
   if (C.finish && C.finish.s - P.s < 260) { const cand = {d: C.finish.s - 12 - P.s, txt: `종료지점 정차 · ${C.finish.lane}차로`, lanes: [C.finish.lane]}; if (!best || cand.d < best.d) best = cand; }
@@ -1244,10 +1280,13 @@ function hud() {
     ctx.fillStyle = i === P.lane ? '#111' : '#dfe2e8'; ctx.font = `700 12px ${fontB}`; ctx.fillText(String(i), x0 + (i - 1) * cellW + cellW / 2, by + 30);
   }
   ctx.font = `700 12px ${fontB}`; ctx.fillStyle = '#c9ccd3';
-  const lookTxt = `확인 ${G.t - P.lookL < 5 ? '◀✓' : '◀'} ${G.t - P.lookR < 5 ? '✓▶' : '▶'}`;
-  ctx.fillText(na ? `${Math.max(0, Math.round(na.d))}m · ${na.txt}` : lookTxt, lx + lw / 2, by + 58);
-  ctx.fillStyle = '#8d939c'; ctx.font = `400 11px ${fontB}`; ctx.fillText(na ? lookTxt : (isSolid(P.s) ? '실선 구간 · 차로변경 금지' : ''), lx + lw / 2, by + 75);
-  if (na && isSolid(P.s)) { ctx.fillStyle = '#ff9b6b'; ctx.fillText('실선 구간', lx + lw / 2 + 70, by + 75); }
+  ctx.font = `700 10px ${fontB}`;
+  ctx.fillStyle = G.t - P.lookL < 5 ? '#5fe08a' : '#5a606a'; ctx.fillText('확인✓', lx + 20, by + 50);
+  ctx.fillStyle = G.t - P.lookR < 5 ? '#5fe08a' : '#5a606a'; ctx.fillText('확인✓', lx + lw - 20, by + 50);
+  ctx.font = `700 12px ${fontB}`; ctx.fillStyle = '#c9ccd3';
+  ctx.fillText(na ? `${Math.max(0, Math.round(na.d))}m · ${na.txt}` : (isSolid(P.s) ? '실선 구간 · 차로변경 금지' : ''), lx + lw / 2, by + 60);
+  const ti = P.curJ ? null : turnInfo(P.s + HALF);
+  if (ti) { ctx.fillStyle = '#ffcc00'; ctx.font = `700 11px ${fontB}`; ctx.fillText(`▶ ${ti.n === 1 ? '다음' : ORD[ti.n - 1] + ' 번째'} 교차로 ${ti.nm} · ${Math.max(0, Math.round(ti.d))}m`, lx + lw / 2, by + 77); }
   // mirror panel
   if (G.mirror && G.t - G.mirror.t < 1.8) mirrorPanel();
   // toasts
