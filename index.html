@@ -4,19 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>도로주행 시험 연습 게임</title>
-<meta name="claude:search" content="운전면허 도로주행 시험을 연습하는 탑뷰 운전 게임입니다. A·B·C·D 네 코스를 골라 방향지시등, 사이드미러 확인, 차로 변경, 신호 준수, 보행자 보호, 긴급차 양보를 지키며 종료지점까지 운전합니다. 감점과 실격 규칙으로 채점하고 합격·불합격을 알려 주는 드라이빙 시뮬레이터입니다.">
+<meta name="claude:search" content="운전면허 도로주행 시험을 연습하는 3D 운전 게임입니다. A·B·C·D 네 코스를 골라 운전석·차량 뒤·위 시점에서 운전하며, 안전띠·시동·기어·방향지시등 출발 준비, 사이드미러와 룸미러 확인, 차로 변경, 신호 준수, 우회전 일시정지, 보행자 보호, 긴급차 양보를 연습합니다. 감점과 실격 규칙으로 채점하고, 연습 모드에서는 실격 사유를 기록하며 끝까지 주행할 수 있습니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#14161b;--ink:#f3f1ea;--y:#ffcc00;--card:#1e2128;--line:#2c313b}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:none}
-canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+canvas#gl,canvas#hud{position:fixed;inset:0;width:100%;height:100%;display:block}
+canvas#hud{pointer-events:none;z-index:2}
 .ov{position:fixed;inset:0;overflow-y:auto;background:rgba(14,16,20,.94);z-index:20;touch-action:pan-y}
 .ov[hidden]{display:none}
 .wrap{max-width:1180px;margin:0 auto;padding:22px 16px 40px}
 h1{font:400 clamp(32px,6vw,52px)/1.05 "Black Han Sans",sans-serif;margin:6px 0 6px;color:var(--y)}
-.sub{color:#b9bcc4;margin:0 0 18px;max-width:70ch}
+.sub{color:#b9bcc4;margin:0 0 14px;max-width:72ch}
+.opts{display:flex;flex-wrap:wrap;gap:10px 22px;margin:0 0 16px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.seg{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.seg>span{color:#b9bcc4;font-size:14px;margin-right:2px;min-width:3em}
+.seg button{background:#2a2f39;color:var(--ink);min-height:40px;padding:6px 12px;font-size:14px}
+.seg button.on{background:var(--y);color:#111}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
 .card .top{padding:10px 14px;font:400 26px/1.1 "Black Han Sans",sans-serif;color:#fff}
@@ -26,6 +32,7 @@ h1{font:400 clamp(32px,6vw,52px)/1.05 "Black Han Sans",sans-serif;margin:6px 0 6
 .card .pts{color:#b9bcc4;font-size:14px}
 button{font:inherit;cursor:pointer;border:0;border-radius:10px;min-height:44px;padding:8px 16px;font-weight:700}
 button:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
 .go{background:var(--y);color:#111;margin-top:auto}
 .ghost{background:#2a2f39;color:var(--ink)}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:20px}
@@ -35,11 +42,15 @@ button:focus-visible{outline:3px solid var(--y);outline-offset:2px}
 kbd{background:#2c313b;border:1px solid #444b57;border-bottom-width:3px;border-radius:6px;padding:1px 7px;font:700 13px/1.6 "Noto Sans KR",sans-serif;white-space:nowrap}
 ul.dq{margin:0;padding-left:18px;font-size:15px;color:#e6e3da}
 ul.dq li{margin:3px 0}
+#err{background:#5a1d1d;border:1px solid #a33;border-radius:12px;padding:10px 14px;margin:0 0 14px;font-weight:700}
+#err[hidden]{display:none}
 .res{text-align:center}
 .res .big{font:400 clamp(56px,14vw,110px)/1 "Black Han Sans",sans-serif;margin:24px 0 6px}
 .res .score{font-size:22px;font-weight:900}
 .res .why{color:#ff8a8a;font-weight:700;font-size:18px;margin:8px 0}
-.res ol{text-align:left;max-width:520px;margin:16px auto;background:var(--card);border-radius:12px;padding:12px 16px 12px 36px;border:1px solid var(--line)}
+#rMap{width:100%;max-width:560px;height:230px;display:block;margin:14px auto 0;background:#e9eee2;border-radius:12px}
+.res ol{text-align:left;max-width:560px;margin:14px auto;background:var(--card);border-radius:12px;padding:12px 16px 12px 40px;border:1px solid var(--line)}
+.res ol li.dqi{color:#ff8a8a;font-weight:700}
 .res .btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
 #touch{position:fixed;left:0;right:0;bottom:0;z-index:10;pointer-events:none;padding:0 10px calc(10px + env(safe-area-inset-bottom))}
 #touch[hidden]{display:none}
@@ -52,32 +63,68 @@ ul.dq li{margin:3px 0}
 .tb.ped{width:78px;height:96px;font-size:15px;flex-direction:column;text-align:center;gap:4px}
 .tb.acc{background:rgba(40,120,60,.8)}
 .tb.brk{background:rgba(150,40,40,.8);width:96px}
-#pausebtn{position:fixed;top:108px;left:10px;z-index:11;height:36px;min-height:36px;padding:0 12px;font-size:13px;background:rgba(30,33,40,.7);color:#fff;border:1px solid rgba(255,255,255,.2)}
-#pausebtn[hidden]{display:none}
+#topbtns{position:fixed;top:108px;left:10px;z-index:11;display:flex;gap:6px}
+#topbtns[hidden]{display:none}
+#topbtns button{height:36px;min-height:36px;padding:0 12px;font-size:13px;background:rgba(30,33,40,.75);color:#fff;border:1px solid rgba(255,255,255,.2)}
+#prep{position:fixed;left:10px;top:152px;z-index:12;background:rgba(18,20,25,.92);border:1px solid rgba(255,255,255,.16);border-radius:16px;padding:12px 14px;width:236px}
+body.touch #prep{left:50%;top:auto;transform:translateX(-50%);bottom:calc(286px + env(safe-area-inset-bottom));width:min(580px,calc(100% - 20px))}
+#prep[hidden]{display:none}
+#prep .pt{font:400 20px/1.2 "Black Han Sans",sans-serif;color:var(--y);margin-bottom:8px}
+#prep .pb{display:grid;grid-template-columns:1fr;gap:6px}
+body.touch #prep .pb{grid-template-columns:repeat(4,1fr);gap:8px}
+#prep button{background:#2a2f39;color:#fff;min-height:44px;padding:6px 12px;font-size:14px;line-height:1.25;display:flex;align-items:center;justify-content:space-between;gap:6px;border:2px solid transparent;touch-action:none}
+body.touch #prep button{min-height:54px;padding:6px 4px;flex-direction:column;justify-content:center;gap:3px}
+body.touch #prep button kbd{display:none}
+#prep button.ok{background:#1f7a45}
+#prep button.next{border-color:var(--y)}
+#prep button kbd{font-size:11px;padding:0 5px}
+#prep .ph{color:#c9ccd3;font-size:13px;margin-top:8px}
+@media(max-width:420px){#prep button{font-size:12px}#prep button kbd{display:none}}
+@media(orientation:landscape) and (max-height:520px){
+ body.touch #touch .mid{margin:0;height:0}
+ body.touch #touch .mid .tb{position:fixed}
+ body.touch #touch .mid [data-k=sigL]{left:10px;bottom:84px}
+ body.touch #touch .mid [data-k=lookL]{left:10px;bottom:134px}
+ body.touch #touch .mid [data-k=sigR]{right:10px;bottom:104px}
+ body.touch #touch .mid [data-k=lookR]{right:10px;bottom:154px}
+ body.touch #touch .mid [data-k=view]{display:none}
+ body.touch .tb.steer{width:64px;height:64px;font-size:26px}
+ body.touch .tb.ped{width:70px;height:84px}
+ body.touch .tb.brk{width:84px}
+ body.touch #prep{top:96px;bottom:auto}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
+<canvas id="gl"></canvas>
+<canvas id="hud"></canvas>
 
 <div id="menu" class="ov">
  <div class="wrap">
-  <h1>도로주행 시험 연습</h1>
-  <p class="sub">시험장 코스 안내지를 바탕으로 만든 연습 게임입니다. 시험관 지시에 따라 차로를 바꾸고, 신호와 보행자를 지키며 종료지점에 정차하세요. 100점에서 시작해 70점 이상이면 합격입니다. 지도와 거리는 게임용으로 단순화했습니다.</p>
+  <h1>도로주행 시험 연습 3D</h1>
+  <p class="sub">시험장 코스 안내지를 바탕으로 만든 3D 연습 게임입니다. 출발 준비를 마치고 시험관 지시에 따라 차로를 바꾸며, 신호와 보행자를 지켜 종료지점에 정차하세요. 100점에서 시작해 70점 이상이면 합격입니다. 지도와 거리는 게임용으로 단순화했습니다.</p>
+  <div id="err" hidden>이 기기에서는 3D 그래픽(WebGL)을 사용할 수 없어 게임을 시작할 수 없습니다. 다른 브라우저나 기기에서 열어 주세요.</div>
+  <div class="opts">
+   <div class="seg" data-opt="mode"><span>모드</span><button data-v="test">시험</button><button data-v="practice">연습 (실격돼도 계속)</button></div>
+   <div class="seg" data-opt="view"><span>시점</span><button data-v="chase">차량 뒤</button><button data-v="cockpit">운전석</button><button data-v="top">위에서</button></div>
+   <div class="seg" data-opt="gfx"><span>그래픽</span><button data-v="high">높음</button><button data-v="low">낮음</button></div>
+  </div>
   <div class="grid" id="cards"></div>
   <div class="cols">
    <div class="box">
     <h2>조작법</h2>
     <div class="keys">
+     <span><kbd>B</kbd> <kbd>Enter</kbd> <kbd>G</kbd></span><span>출발 준비: 안전띠 → 시동 → 기어 D (시동·기어는 브레이크 <kbd>↓</kbd>를 밟은 채로)</span>
      <span><kbd>↑</kbd></span><span>가속 (두 번 눌러 누르고 있으면 급가속)</span>
      <span><kbd>↓</kbd></span><span>브레이크 (두 번 눌러 누르고 있거나 <kbd>Space</kbd>면 급제동)</span>
      <span><kbd>←</kbd> <kbd>→</kbd></span><span>핸들 (차로 변경)</span>
      <span><kbd>Q</kbd> <kbd>E</kbd></span><span>좌측 / 우측 방향지시등</span>
      <span><kbd>A</kbd> <kbd>D</kbd></span><span>좌측 / 우측 사이드미러·고개 돌려 확인</span>
-     <span><kbd>B</kbd></span><span>안전띠 착용</span>
+     <span><kbd>V</kbd></span><span>시점 바꾸기 (차량 뒤 · 운전석 · 위에서)</span>
      <span><kbd>P</kbd></span><span>일시정지</span>
     </div>
-    <p class="pts" style="margin:10px 0 0">차로 변경은 ① 방향지시등 → ② 사이드미러 확인 → ③ 핸들 순서로 하세요. 교차로 회전은 진입 차로만 맞으면 유도선을 따라 자동으로 돕니다. 속도와 정지는 직접 조절합니다. 휴대폰에서는 화면 아래 버튼을 쓰세요.</p>
+    <p class="pts" style="margin:10px 0 0;color:#b9bcc4;font-size:14px">차로 변경은 ① 방향지시등 → ② 사이드미러 확인 → ③ 핸들 순서로 하세요. 운전석 시점에서는 좌우 사이드미러와 룸미러가 항상 보입니다. 교차로 회전은 진입 차로만 맞으면 유도선을 따라 자동으로 돕니다. 휴대폰에서는 화면 아래 버튼을 쓰세요.</p>
    </div>
    <div class="box">
     <h2>실격 사유</h2>
@@ -102,6 +149,7 @@ ul.dq li{margin:3px 0}
   <div class="big" id="rBig">합격</div>
   <div class="score" id="rScore"></div>
   <div class="why" id="rWhy"></div>
+  <canvas id="rMap"></canvas>
   <ol id="rList"></ol>
   <div class="btns">
    <button class="go" id="rRetry">같은 코스 다시</button>
@@ -115,19 +163,32 @@ ul.dq li{margin:3px 0}
   <div class="big" style="color:var(--y)">일시정지</div>
   <div class="btns">
    <button class="go" id="pResume">계속하기</button>
-   <button class="ghost" id="pSound">음성 안내 끄기</button>
+   <button class="ghost" id="pView">시점: 차량 뒤</button>
+   <button class="ghost" id="pGfx">그래픽: 높음</button>
+   <button class="ghost" id="pSound">소리 끄기</button>
    <button class="ghost" id="pMenu">코스 선택</button>
   </div>
  </div>
 </div>
 
-<button id="pausebtn" hidden>Ⅱ 일시정지</button>
+<div id="prep" hidden>
+ <div class="pt">출발 준비</div>
+ <div class="pb">
+  <button data-k="belt" id="prBelt" tabindex="-1">① 안전띠<kbd>B</kbd></button>
+  <button data-k="engine" id="prEng" tabindex="-1">② 시동<kbd>Enter</kbd></button>
+  <button data-k="gear" id="prGear" tabindex="-1">③ 기어 D<kbd>G</kbd></button>
+  <button data-k="sigL" id="prSig" tabindex="-1">④ 좌측 깜빡이<kbd>Q</kbd></button>
+ </div>
+ <div class="ph" id="prHint">브레이크를 밟은 채로 시동을 걸고 기어를 D로 바꾼 뒤, 좌측 깜빡이를 켜고 천천히 가속하세요.</div>
+</div>
+
+<div id="topbtns" hidden><button id="pausebtn">Ⅱ 일시정지</button><button id="viewbtn">시점</button></div>
 
 <div id="touch" hidden>
  <div class="mid">
   <div class="tb small" data-k="sigL">◀ 깜빡이</div>
   <div class="tb small" data-k="lookL">좌 확인</div>
-  <div class="tb small" data-k="belt" id="tbBelt">안전띠</div>
+  <div class="tb small" data-k="view">시점</div>
   <div class="tb small" data-k="lookR">우 확인</div>
   <div class="tb small" data-k="sigR">깜빡이 ▶</div>
  </div>
@@ -143,12 +204,19 @@ ul.dq li{margin:3px 0}
  </div>
 </div>
 
+<script src="lib/three.min.js"></script>
 <script>
 {
 'use strict';
+const $ = id => document.getElementById(id);
+const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
+if (isTouch) document.body.classList.add('touch');
+const T3 = window.THREE;
+const HAS3D = (() => { try { if (!T3) return false; const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
 const DEG = Math.PI / 180, LW = 3.4, CL = 4.5, CW = 1.8, HALF = CL / 2;
 const PH = [['G', 10], ['Y', 3], ['L', 7], ['Y2', 2], ['R', 10]], CYC = 32;
 const phaseOf = (L, t) => { let x = ((t + L.off) % CYC + CYC) % CYC; for (const [p, d] of PH) { if (x < d) return p; x -= d; } return 'R'; };
+const BR_H = 4.2, BR_FLAT = 30, BR_RAMP = 78, CANAL = 24;
 
 /* ------------------------------------------------------------------ courses */
 const COURSES = [
@@ -159,12 +227,12 @@ const COURSES = [
   {t:'J', k:'S', light:1, cross:3},
   {t:'R', geo:[['S',260]], ev:[{at:40, letter:'B', say:'좌회전 차로로 진입하세요. 이 구간만 안전지대 진입이 허용됩니다. 좌회전하면서 1차로로 진입합니다.'}],
    lm:[[120,'R','검단묘지공원'],[220,'L','원당동']]},
-  {t:'J', k:'L', light:1, entry:[1], exit:1, n:2, opp:2, med:0, letter:'B'},
+  {t:'J', k:'L', light:1, entry:[1], exit:1, n:2, opp:2, med:0, letter:'B', to:['원당동','검단사거리']},
   {t:'R', geo:[['S',360]], tee:[[110,'R']],
    ev:[{at:40, letter:'C', say:'더원수학학원 앞 삼거리를 지나 2차로로 변경하세요.'},{at:240, lane:[2], letter:'C', msg:'2차로'},
        {at:270, letter:'D', say:'전방 신호가 적색이면 정지선에 일시정지한 뒤 우회전하세요. 우회전 후 횡단보도 보행신호가 녹색이면 일시정지, 보행자가 없을 때 진행합니다.'}],
    lm:[[100,'R','더원수학학원'],[180,'L','원당신안실크밸리'],[260,'R','원당풍림아이원']]},
-  {t:'J', k:'R', light:1, entry:[2], exit:4, n:4, opp:4, med:4, cw:1, letter:'D'},
+  {t:'J', k:'R', light:1, entry:[2], exit:4, n:4, opp:4, med:4, cw:1, letter:'D', to:['아라역','마전동']},
   {t:'R', geo:[['S',160],['A',300,-12],['S',120]],
    ev:[{at:15, letter:'F', say:'4차로로 진입했습니다. 3차로, 2차로 순으로 차로를 변경하세요.'},{at:230, lane:[2], letter:'F', msg:'2차로'}],
    lm:[[60,'L','LG 원당자이'],[200,'R','아라보타니파크'],[300,'R','다이소']]},
@@ -173,7 +241,7 @@ const COURSES = [
    ev:[{at:5, letter:'G', say:'다이소 앞 사거리를 지났습니다. 1차로로 변경하세요.'},{at:40, emerg:1},{at:400, lane:[1], letter:'G', msg:'1차로'},
        {at:410, letter:'H', say:'유현사거리에서 유턴합니다. 좌회전 신호나 보행자 신호일 때 유턴하고, 3차로로 진입한 뒤 4차로로 변경하여 종료지점에 정차하세요.'}],
    lm:[[120,'L','주민주도형 마을정원'],[260,'R','아라역'],[380,'L','검단신도시 모아엘가']]},
-  {t:'J', k:'U', light:1, entry:[1], exit:3, cross:3, letter:'H'},
+  {t:'J', k:'U', light:1, entry:[1], exit:3, cross:3, letter:'H', nm:'유현사거리', uTxt:'좌회전 시·보행신호 시'},
   {t:'R', geo:[['S',150]], finish:1, ev:[{at:16, lane:[3,4], letter:'H', msg:'3차로 진입'}], lm:[[100,'R','검단금호어울림센트럴']]},
  ]},
  {id:'B', color:'#2f6fe0', from:'유현사거리 버스정류장', to:'중앙학원', h:200, pts:'좌회전 → 우회전 → 학원 진입. 독정사거리 1차로는 실격.', segs:[
@@ -185,12 +253,12 @@ const COURSES = [
    ev:[{at:10, emerg:1},{at:30, letter:'B', say:'예온 치과병원 전에 1차로로 변경하세요.'},{at:260, lane:[1], letter:'B', msg:'1차로'},
        {at:330, letter:'C', say:'좌회전하면서 1차로로 진입하세요.'}],
    lm:[[90,'L','예온치과병원'],[200,'R','아라보타니파크'],[300,'L','원당동']]},
-  {t:'J', k:'L', light:1, entry:[1], exit:1, n:2, opp:2, med:0, letter:'C'},
+  {t:'J', k:'L', light:1, entry:[1], exit:1, n:2, opp:2, med:0, letter:'C', to:['원당동','검단사거리']},
   {t:'R', geo:[['S',330]], tee:[[70,'L']],
    ev:[{at:20, letter:'D', say:'동문 굿모닝힐, 더원수학학원 앞 삼거리를 지나 2차로로 변경하세요.'},{at:190, lane:[2], letter:'D', msg:'2차로'},
        {at:230, letter:'E', say:'전방 신호가 적색이면 일시정지한 뒤, 다른 차로 차량에 방해가 되지 않을 때 우회전하세요. 우회전하면서 2차로로 진입합니다.'}],
    lm:[[10,'R','동문 굿모닝힐'],[120,'R','원당신안실크밸리'],[160,'L','원당풍림아이원']]},
-  {t:'J', k:'R', light:1, entry:[2], exit:2, n:3, opp:3, med:0, cw:1, letter:'E'},
+  {t:'J', k:'R', light:1, entry:[2], exit:2, n:3, opp:3, med:0, cw:1, letter:'E', to:['당하동','완정역']},
   {t:'R', geo:[['S',130],['A',300,15],['S',40]],
    ev:[{at:10, letter:'F', say:'2차로로 진입했습니다. 검단 LH아파트 3단지 앞 사거리를 지나 3차로로 변경합니다.'}],
    lm:[[60,'L','원당모일뱅크'],[150,'R','검단 LH아파트 3단지']]},
@@ -199,7 +267,7 @@ const COURSES = [
    ev:[{at:5, letter:'G', say:'사거리를 지났습니다. 3차로로 변경하세요.'},{at:150, lane:[3], letter:'G', msg:'3차로'},
        {at:160, say:'독정사거리에서는 1차로로 진행하면 실격입니다.'},{at:250, lane:[2,3], dq:1, msg:'독정사거리 1차로 진행'}],
    lm:[[60,'L','이마트'],[200,'R','백석고가'],[300,'L','독정역']]},
-  {t:'J', k:'S', light:1, cross:3},
+  {t:'J', k:'S', light:1, cross:3, nm:'독정사거리'},
   {t:'R', geo:[['S',150]], ev:[{at:10, letter:'H', say:'서행하며 우회전합니다. 좌측과 우측 안전을 확인한 뒤 학원 안 종료지점으로 진행하세요.'}],
    lm:[[40,'R','검단 4차 힐스테이트'],[120,'L','백석고가']]},
   {t:'J', k:'R', light:0, entry:[3], exit:1, n:1, opp:0, med:0, lim:20, look:1, letter:'H'},
@@ -209,7 +277,7 @@ const COURSES = [
   {t:'R', n:5, opp:4, med:0, lim:50, geo:[['S',170]],
    ev:[{at:0, letter:'A', say:'좌측 방향지시등을 켜고 출발한 뒤, 4차로, 3차로 순으로 차로를 변경하세요. 독정역 사거리에서는 유도선을 따라 2차로로 진입합니다.'}],
    lm:[[6,'R','리치타운빌'],[110,'L','당하 KCC스위첸'],[150,'R','독정역']]},
-  {t:'J', k:'S', light:1, cross:3, entry:[3], exit:2, n:4, opp:4, letter:'A', dqMsg:'독정역 사거리 유도선 이탈 (3차로에서 진입해야 함)'},
+  {t:'J', k:'S', light:1, cross:3, entry:[3], exit:2, n:4, opp:4, letter:'A', nm:'독정역사거리', dqMsg:'독정역 사거리 유도선 이탈 (3차로에서 진입해야 함)'},
   {t:'R', geo:[['S',100]], lm:[[50,'R','백석고등학교']]},
   {t:'J', k:'S', light:1, cross:2},
   {t:'R', geo:[['A',250,-15],['S',60],['A',250,15],['S',140]],
@@ -220,29 +288,29 @@ const COURSES = [
   {t:'R', geo:[['S',130]],
    ev:[{at:10, letter:'C', say:'검암사거리에서는 직진 녹색 유도선을 따라 2차로로 진입하세요. 3차로에서 진입해야 합니다. 교차로 안에서는 차로를 바꾸지 마세요.'},{at:100, lane:[3], letter:'C', msg:'3차로'}],
    lm:[[40,'R','검암역'],[110,'L','서구 국민체육센터']]},
-  {t:'J', k:'S', light:1, cross:3, entry:[3], exit:2, letter:'C', dqMsg:'검암사거리 계양구청 방향(핑크색선) 차로 진행'},
-  {t:'R', geo:[['S',360]],
+  {t:'J', k:'S', light:1, cross:3, entry:[3], exit:2, letter:'C', nm:'검암사거리', dqMsg:'검암사거리 계양구청 방향(핑크색선) 차로 진행'},
+  {t:'R', geo:[['S',360]], rail:[-150,150],
    ev:[{at:150, letter:'D', say:'지상철로가 끝나는 지점에서 2차로, 좌회전 차로로 변경하세요.'},
        {at:290, letter:'E', say:'유도선을 따라 좌회전하여 2차로로 진입하세요. 다른 유도선을 넘어 좌회전하면 실격입니다.'}],
    lm:[[60,'R','검암지구 서해그랑블'],[200,'L','검바위역'],[320,'R','대인고등학교']]},
-  {t:'J', k:'L', light:1, entry:[2], arrows:[1,2], exit:2, n:4, opp:4, med:4, letter:'E', dqMsg:'공촌사거리 좌회전 유도선 이탈 (2차로에서 좌회전해야 함)'},
+  {t:'J', k:'L', light:1, entry:[2], arrows:[1,2], exit:2, n:4, opp:4, med:4, letter:'E', nm:'공촌사거리', to:['서부교육청','검암동'], dqMsg:'공촌사거리 좌회전 유도선 이탈 (2차로에서 좌회전해야 함)'},
   {t:'R', geo:[['S',380]], tee:[[130,'L']], nolc:[[112,160]],
    ev:[{at:30, letter:'F', say:'인천 서부교육청 앞 삼거리를 지나 철제 구조물 전에 1차로로 변경하세요. 삼거리 안에서는 차로 변경이 절대 금지됩니다.'},{at:300, lane:[1], letter:'F', msg:'1차로'},
        {at:310, letter:'G', say:'좌회전 신호일 때 유턴하면서 3차로로 진입하고, 4차로로 변경하여 종료지점에 정차하세요.'}],
    lm:[[20,'R','공촌사거리'],[120,'L','인천 서부교육청'],[250,'R','서곶공원']]},
-  {t:'J', k:'U', light:1, entry:[1], exit:3, cross:2, uLeftOnly:1, letter:'G'},
-  {t:'R', geo:[['S',150]], finish:1, ev:[{at:16, lane:[3,4], letter:'G', msg:'3차로 진입'}], lm:[[120,'R','느티나무 식당']]},
+  {t:'J', k:'U', light:1, entry:[1], exit:3, cross:2, uLeftOnly:1, letter:'G', uTxt:'좌회전 시'},
+  {t:'R', geo:[['S',150]], finish:1, ev:[{at:16, lane:[3,4], letter:'G', msg:'3차로 진입'}], lm:[[100,'R','느티나무 식당'],[138,'R','느티나무 식당옆 버스정류장']]},
  ]},
  {id:'D', color:'#3a5bd8', from:'느티나무 식당옆 버스정류장', to:'중앙학원', h:180, pts:'5차로 우회전 → 유도선 1차로 → 독정사거리 좌회전.', segs:[
   {t:'R', n:5, opp:4, med:0, lim:50, geo:[['S',150]],
    ev:[{at:0, letter:'A', say:'좌측 방향지시등을 켜고 출발한 뒤, 4차로, 3차로 순으로 차로를 변경하세요.'},{at:130, lane:[3], letter:'A', msg:'3차로'}],
-   lm:[[6,'R','느티나무 식당'],[100,'L','인천 서부교육청']]},
+   lm:[[4,'R','느티나무 식당옆 버스정류장'],[34,'R','느티나무 식당'],[100,'L','인천 서부교육청']]},
   {t:'J', k:'S', light:1, cross:2},
   {t:'R', geo:[['S',230]],
    ev:[{at:5, letter:'B', say:'서곶공원 입구 신호등을 지났습니다. 4차로, 5차로 순으로 차로를 변경하세요.'},{at:180, lane:[5], letter:'B', msg:'5차로'},
        {at:185, letter:'C', say:'전방 신호가 적색이면 일시정지, 우회전하세요. 우회전 후 횡단보도 보행신호가 녹색이면 일시정지, 보행자가 없을 때 진행합니다.'}],
    lm:[[40,'L','서곶공원'],[120,'R','공업사']]},
-  {t:'J', k:'R', light:1, entry:[5], exit:3, n:4, opp:4, med:0, cw:1, letter:'C'},
+  {t:'J', k:'R', light:1, entry:[5], exit:3, n:4, opp:4, med:0, cw:1, letter:'C', nm:'공촌사거리', to:['검암역','청라']},
   {t:'R', geo:[['S',240]],
    ev:[{at:10, letter:'E', say:'우회전하면서 3차로로 진입했습니다. 주유소를 지나면서 2차로로 변경하세요.'},{at:200, lane:[2], letter:'E', msg:'2차로'}],
    lm:[[8,'L','공촌사거리'],[60,'R','주유소'],[150,'L','대인고등학교']]},
@@ -256,7 +324,7 @@ const COURSES = [
    lm:[[60,'L','백석고등학교']]},
   {t:'J', k:'S', light:1, cross:2},
   {t:'R', geo:[['S',140]], lm:[[20,'R','SK주유소'],[110,'R','독정역']]},
-  {t:'J', k:'L', light:1, entry:[1], exit:1, n:3, opp:3, med:0, letter:'G'},
+  {t:'J', k:'L', light:1, entry:[1], exit:1, n:3, opp:3, med:0, letter:'G', nm:'독정사거리', to:['당하동','검단사거리']},
   {t:'R', geo:[['S',200]], ev:[{at:10, letter:'H', say:'3차로로 이동한 뒤 서행하며 우회전합니다. 좌측과 우측 안전을 확인하고 학원 안 종료지점으로 진행하세요.'}],
    lm:[[60,'L','백석고가'],[150,'R','당하동']]},
   {t:'J', k:'R', light:0, entry:[3], exit:1, n:1, opp:0, med:0, lim:20, look:1, letter:'H'},
@@ -286,9 +354,18 @@ function posAt(C, s, d = 0) {
 const kappa = p => p.R ? p.sign / p.R : 0;
 const laneOf = (d, n) => d < 0 ? 0 : d > n * LW ? n + 1 : Math.min(n, Math.max(1, Math.floor(d / LW) + 1));
 const laneC = l => (l - 0.5) * LW;
+function elevAt(C, s) {
+  for (const b of C.bridges) {
+    const d = Math.abs(s - b.s);
+    if (d < BR_FLAT) return BR_H;
+    if (d < BR_RAMP) { const u = (d - BR_FLAT) / (BR_RAMP - BR_FLAT); return BR_H * (1 - u * u * (3 - 2 * u)); }
+  }
+  return 0;
+}
+const slopeAt = (C, s) => (elevAt(C, s + 1.5) - elevAt(C, s - 1.5)) / 3;
 
 function buildCourse(def) {
-  const C = {def, pieces: [], juncs: [], events: [], lms: [], bands: [], cws: [], nolc: [], bridges: [], tees: [], total: 0, finish: null};
+  const C = {def, pieces: [], juncs: [], events: [], lms: [], bands: [], cws: [], nolc: [], bridges: [], tees: [], rails: [], total: 0, finish: null};
   let x = 0, y = 0, h = def.h * DEG, s = 0, cs = {n: 4, opp: 4, med: 0, lim: 50};
   const add = (len, R, sign, extra) => {
     const p = Object.assign({s0: s, len, R, sign, x0: x, y0: y, h0: h}, cs, extra);
@@ -307,6 +384,7 @@ function buildCourse(def) {
       (seg.tee || []).forEach(t => C.tees.push({s: s0 + t[0], side: t[1]}));
       (seg.nolc || []).forEach(z => C.nolc.push([s0 + z[0], s0 + z[1]]));
       if (seg.bridge != null) C.bridges.push({s: s0 + seg.bridge});
+      if (seg.rail) C.rails.push({a: s0 + seg.rail[0], b: s0 + seg.rail[1]});
       if (seg.finish) C.finish = {s, lane: cs.n};
     } else {
       const inc = Object.assign({}, cs);
@@ -325,20 +403,25 @@ function buildCourse(def) {
       cs = Object.assign({}, out);
       C.juncs.push(J);
       const inL = inc.med + inc.opp * LW, inR = inc.n * LW, outL = out.med + out.opp * LW, outR = out.n * LW;
-      const band = (bx, by, bh, blen, l, r, mk) => C.bands.push({x: bx, y: by, h: bh, len: blen, l, r, side: true, mk});
+      Object.assign(J, {inL, inR, outL, outR});
+      const band = (bx, by, bh, blen, l, r, mk, zc) => C.bands.push({x: bx, y: by, h: bh, len: blen, l, r, side: true, mk, zc});
       const cn = seg.cross || 3, crossMk = {nR: cn, nL: cn, med: 0, ranges: [[0, 80 - inR - 6], [80 + inL + 6, 160]]};
+      const crossZ = [[80 - inR - 4.4, 80 - inR - 0.8], [80 + inL + 0.8, 80 + inL + 4.4]];
       const inMk = rg => ({nR: inc.n, nL: inc.opp, med: inc.med, ranges: rg}), outMk = rg => ({nR: out.n, nL: out.opp, med: out.med, ranges: rg});
       if (seg.k === 'S') {
         const m = posAt(C, (J.s0 + J.s1) / 2), hc = m.h + Math.PI / 2;
-        band(m.x - Math.cos(hc) * 80, m.y - Math.sin(hc) * 80, hc, 160, crossW / 2, crossW / 2, crossMk);
+        band(m.x - Math.cos(hc) * 80, m.y - Math.sin(hc) * 80, hc, 160, crossW / 2, crossW / 2, crossMk, crossZ);
+        J.farF = crossW;
       } else if (seg.k === 'U') {
-        band(J.x0, J.y0, J.h0, crossW + 60, inL, inR, inMk([[crossW + 6, crossW + 60]]));
+        band(J.x0, J.y0, J.h0, crossW + 60, inL, inR, inMk([[crossW + 6, crossW + 60]]), [[crossW + 0.8, crossW + 4.4]]);
         const c = {x: J.x0 + Math.cos(J.h0) * crossW / 2, y: J.y0 + Math.sin(J.h0) * crossW / 2}, hc = J.h0 + Math.PI / 2;
-        band(c.x - Math.cos(hc) * 80, c.y - Math.sin(hc) * 80, hc, 160, crossW / 2, crossW / 2, crossMk);
+        band(c.x - Math.cos(hc) * 80, c.y - Math.sin(hc) * 80, hc, 160, crossW / 2, crossW / 2, crossMk, crossZ);
+        J.farF = crossW;
       } else {
         const far1 = seg.k === 'L' ? R + outR : R + outL, near2 = seg.k === 'L' ? R + inR : R + inL;
-        band(J.x0, J.y0, J.h0, 75, inL, inR, inMk([[far1 + 6, 75]]));
-        band(x - Math.cos(h) * 75, y - Math.sin(h) * 75, h, 75, outL, outR, outMk([[0, 75 - near2 - 6]]));
+        band(J.x0, J.y0, J.h0, 75, inL, inR, inMk([[far1 + 6, 75]]), [[far1 + 0.8, far1 + 4.4]]);
+        band(x - Math.cos(h) * 75, y - Math.sin(h) * 75, h, 75, outL, outR, outMk([[0, 75 - near2 - 6]]), [[75 - near2 - 4.4, 75 - near2 - 0.8]]);
+        J.farF = far1;
       }
       if (seg.cw) C.cws.push({J, s0: J.s1 + 1, s1: J.s1 + 4.5, nR: outR, nL: outL, peds: [], spawnT: 0, gT: 0});
     }
@@ -354,13 +437,6 @@ function buildCourse(def) {
   const xs = C.mm.map(v => v[0]), ys = C.mm.map(v => v[1]);
   C.bb = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
   return C;
-}
-
-/* ------------------------------------------------------------------ static scene */
-function bandPoly(path, pts, L, R) {
-  pts.forEach((q, i) => { const sx = Math.sin(q.h), cy = -Math.cos(q.h); const X = q.x + sx * R, Y = q.y + cy * R; i ? path.lineTo(X, Y) : path.moveTo(X, Y); });
-  for (let i = pts.length - 1; i >= 0; i--) { const q = pts[i]; path.lineTo(q.x - Math.sin(q.h) * L, q.y + Math.cos(q.h) * L); }
-  path.closePath();
 }
 function sampleRange(C, a, b, step) {
   const n = Math.max(1, Math.ceil((b - a) / step)), out = [];
@@ -381,165 +457,15 @@ function intersectIv(iv, zones) {
   for (const [a, b] of zones) { const x = Math.max(iv[0], a), y = Math.min(iv[1], b); if (y - x > 0.3) out.push([x, y]); }
   return out;
 }
-function linePath(path, C, a, b, d, step) {
-  const n = Math.max(1, Math.ceil((b - a) / step));
-  for (let i = 0; i <= n; i++) { const q = posAt(C, a + (b - a) * i / n, d); i ? path.lineTo(q.x, q.y) : path.moveTo(q.x, q.y); }
-}
-function quad(path, C, a, b, d0, d1) {
-  const p1 = posAt(C, a, d0), p2 = posAt(C, a, d1), p3 = posAt(C, b, d1), p4 = posAt(C, b, d0);
-  path.moveTo(p1.x, p1.y); path.lineTo(p2.x, p2.y); path.lineTo(p3.x, p3.y); path.lineTo(p4.x, p4.y); path.closePath();
-}
-function localPoly(path, fr, pts) {
-  const c = Math.cos(fr.h), s = Math.sin(fr.h);
-  pts.forEach(([f, r], i) => { const X = fr.x + c * f + s * r, Y = fr.y + s * f - c * r; i ? path.lineTo(X, Y) : path.moveTo(X, Y); });
-  path.closePath();
-}
-const rect = (f0, f1, r0, r1) => [[f0, r0], [f1, r0], [f1, r1], [f0, r1]];
-function arrowShapes(kind) {
-  if (kind === 'S') return [rect(-2.6, 0.6, -0.16, 0.16), [[0.6, -0.6], [0.6, 0.6], [1.8, 0]]];
-  if (kind === 'L') return [rect(-2.6, 0.16, -0.16, 0.16), rect(-0.16, 0.16, -1.0, 0.16), [[0.65, -1.0], [-0.65, -1.0], [0, -2.0]]];
-  if (kind === 'R') return [rect(-2.6, 0.16, -0.16, 0.16), rect(-0.16, 0.16, -0.16, 1.0), [[0.65, 1.0], [-0.65, 1.0], [0, 2.0]]];
-  return [rect(-2.6, 0.8, -0.16, 0.16), rect(0.5, 0.82, -1.45, 0.16), rect(-0.6, 0.82, -1.45, -1.13), [[-0.6, -1.95], [-0.6, -0.63], [-1.8, -1.29]]];
-}
-
-function buildScene(C) {
-  const S = {}; for (const k of ['side', 'asph', 'med', 'wDash', 'wSolid', 'yel', 'cw', 'stop', 'water', 'guide', 'arrow', 'rail', 'trees']) S[k] = new Path2D();
-  const samples = [];
-  const addSamples = (pts, L, R, step) => pts.forEach(q => samples.push({x: q.x, y: q.y, c: Math.cos(q.h), s: Math.sin(q.h), half: step / 2 + 0.6, L, R}));
-  // water first
-  for (const b of C.bridges) {
-    const m = posAt(C, b.s), hc = m.h + Math.PI / 2, st = {x: m.x - Math.cos(hc) * 400, y: m.y - Math.sin(hc) * 400};
-    bandPoly(S.water, [{x: st.x, y: st.y, h: hc}, {x: st.x + Math.cos(hc) * 800, y: st.y + Math.sin(hc) * 800, h: hc}], 24, 24);
-    b.x = m.x; b.y = m.y;
-  }
-  for (const p of C.pieces) {
-    const L = p.med + p.opp * LW, R = p.n * LW, step = p.R ? 1.5 : p.len;
-    const pts = sampleRange(C, p.s0, p.s1, step);
-    if (p.jct) {
-      if (p.jct.k === 'U') continue;
-      let l = L, r = R;
-      if (p.R) { if (p.sign > 0) l = Math.min(l, p.R - 0.4); else r = Math.min(r, p.R - 0.4); }
-      bandPoly(S.asph, pts, l + 0.25, r + 0.25);
-      addSamples(sampleRange(C, p.s0, p.s1, 2), l, r, 2);
-    } else {
-      const onBridge = C.bridges.some(b => p.s1 > b.s - 30 && p.s0 < b.s + 30);
-      bandPoly(S.side, pts, L + 3.8, R + 3.8);
-      bandPoly(S.asph, pts, L + 0.25, R + 0.25);
-      addSamples(sampleRange(C, p.s0, p.s1, 3), L + 3.8, R + 3.8, 3);
-      if (onBridge) for (const b of C.bridges) { const a = Math.max(p.s0, b.s - 30), e = Math.min(p.s1, b.s + 30); if (e > a) { linePath(S.rail, C, a, e, R + 0.9, 4); linePath(S.rail, C, a, e, -L - 0.9, 4); } }
-    }
-  }
-  for (const t of C.tees) {
-    const m = posAt(C, t.s), p = m.p, hh = t.side === 'R' ? m.h - Math.PI / 2 : m.h + Math.PI / 2;
-    const off = t.side === 'R' ? p.n * LW : -(p.med + p.opp * LW);
-    const st = {x: m.x + Math.sin(m.h) * off, y: m.y - Math.cos(m.h) * off};
-    C.bands.push({x: st.x, y: st.y, h: hh, len: 70, l: 6.5, r: 6.5, side: true, mk: {nR: 1, nL: 1, med: 0, ranges: [[8, 70]]}});
-  }
-  for (const b of C.bands) {
-    const pts = [{x: b.x, y: b.y, h: b.h}, {x: b.x + Math.cos(b.h) * b.len, y: b.y + Math.sin(b.h) * b.len, h: b.h}];
-    if (b.side) bandPoly(S.side, pts, b.l + 3.8, b.r + 3.8);
-    bandPoly(S.asph, pts, b.l + 0.2, b.r + 0.2);
-    for (let q = 0; q <= b.len; q += 3) samples.push({x: b.x + Math.cos(b.h) * q, y: b.y + Math.sin(b.h) * q, c: Math.cos(b.h), s: Math.sin(b.h), half: 2.1, L: b.l + 3.8, R: b.r + 3.8});
-  }
-  // band markings
-  for (const b of C.bands) {
-    if (!b.mk) continue;
-    const c = Math.cos(b.h), sn = Math.sin(b.h), m = b.mk;
-    const ln = (path, a, e, off) => { path.moveTo(b.x + c * a + sn * off, b.y + sn * a - c * off); path.lineTo(b.x + c * e + sn * off, b.y + sn * e - c * off); };
-    for (const [a, e] of m.ranges) {
-      if (e - a < 2) continue;
-      for (let k = 1; k < m.nR; k++) ln(S.wDash, a, e, k * LW);
-      for (let k = 1; k < m.nL; k++) ln(S.wDash, a, e, -m.med - k * LW);
-      ln(S.wSolid, a, e, Math.min(b.r, m.nR * LW) - 0.15); ln(S.wSolid, a, e, -Math.min(b.l, m.med + m.nL * LW) + 0.15);
-      if (m.nL) { if (m.med > 0.5) { ln(S.yel, a, e, 0.12); ln(S.yel, a, e, -m.med - 0.12); } else { ln(S.yel, a, e, 0.13); ln(S.yel, a, e, -0.13); } }
-    }
-  }
-  // markings
-  const noMark = [];
-  for (const J of C.juncs) { noMark.push([J.stopS - 0.6, J.s0]); noMark.push([J.s1, J.s1 + (J.k === 'U' ? 0 : 5)]); }
-  const solidZ = C.solid.map(z => [z[0], z[1]]);
-  for (const p of C.pieces) {
-    if (p.jct) continue;
-    const st = p.R ? 2 : 1e9;
-    for (const r of subtractIv([p.s0, p.s1], noMark)) {
-      const sol = intersectIv(r, solidZ), dash = subtractIv(r, solidZ);
-      for (let k = 1; k < p.n; k++) { dash.forEach(([a, b]) => linePath(S.wDash, C, a, b, k * LW, st)); sol.forEach(([a, b]) => linePath(S.wSolid, C, a, b, k * LW, st)); }
-      linePath(S.wSolid, C, r[0], r[1], p.n * LW - 0.15, st);
-      if (p.opp || p.med) {
-        if (p.med > 0.5) { linePath(S.yel, C, r[0], r[1], 0.12, st); linePath(S.yel, C, r[0], r[1], -p.med - 0.12, st); bandPoly(S.med, sampleRange(C, r[0], r[1], p.R ? 2 : 1e9), p.med - 0.35, -0.35); }
-        else { linePath(S.yel, C, r[0], r[1], 0.13, st); linePath(S.yel, C, r[0], r[1], -0.13, st); }
-        for (let k = 1; k < p.opp; k++) linePath(S.wDash, C, r[0], r[1], -p.med - k * LW, st);
-        linePath(S.wSolid, C, r[0], r[1], -p.med - p.opp * LW + 0.15, st);
-      } else linePath(S.wSolid, C, r[0], r[1], 0.15, st);
-    }
-  }
-  // crosswalks, stop lines, arrows, guides
-  const zebra = (a, b, d0, d1) => { for (let o = d0 + 0.3; o < d1 - 0.5; o += 1.0) quad(S.cw, C, a, b, o, o + 0.5); };
-  for (const J of C.juncs) {
-    const inL = J.inc.med + J.inc.opp * LW, inR = J.inc.n * LW, outL = J.out.med + J.out.opp * LW, outR = J.out.n * LW;
-    if (J.light || J.k !== 'S') { zebra(J.s0 - 4.6, J.s0 - 1, -inL, inR); quad(S.stop, C, J.stopS - 0.5, J.stopS, 0.25, inR); }
-    if (J.k !== 'U' && (J.light || J.cw)) zebra(J.s1 + 1, J.s1 + 4.6, -outL, outR);
-    for (let i = 1; i <= J.inc.n; i++) {
-      const lst = J.arrows || J.entry || [];
-      const kind = J.k !== 'S' && lst.includes(i) ? J.k : 'S';
-      if (J.k === 'S' && J.entry && !J.entry.includes(i)) continue;
-      const fr = posAt(C, J.stopS - 12, laneC(i));
-      arrowShapes(kind).forEach(sh => localPoly(S.arrow, fr, sh));
-    }
-    if (J.entry && J.exit) {
-      const dIn = laneC(J.entry[J.entry.length - 1]), dOut = laneC(J.exit), n = 24;
-      for (let i = 0; i <= n; i++) { const u = i / n, sm = u * u * (3 - 2 * u), q = posAt(C, J.s0 + (J.s1 - J.s0) * u, dIn + (dOut - dIn) * sm); i ? S.guide.lineTo(q.x, q.y) : S.guide.moveTo(q.x, q.y); }
-    }
-  }
-  if (C.finish) {
-    const f = C.finish; quad(S.stop, C, f.s - 3.4, f.s - 3, (f.lane - 1) * LW + 0.3, f.lane * LW - 0.3);
-    S.finish = new Path2D(); quad(S.finish, C, f.s - 21, f.s - 3, (f.lane - 1) * LW + 0.3, f.lane * LW - 0.3);
-    S.finishPos = posAt(C, f.s - 12, laneC(f.lane));
-  }
-  // buildings
-  const inside = (x, y) => { for (const q of samples) { const dx = x - q.x, dy = y - q.y, al = dx * q.c + dy * q.s; if (Math.abs(al) > q.half) continue; const lat = dx * q.s - dy * q.c; if (lat > -q.L && lat < q.R) return true; } return false; };
-  const blds = [];
-  const tryB = (s, side, w, dpt, name) => {
-    const m = posAt(C, s), p = m.p, edge = side === 'R' ? p.n * LW + 3.8 : p.med + p.opp * LW + 3.8;
-    const off = (edge + 1.6 + dpt / 2) * (side === 'R' ? 1 : -1);
-    const cx = m.x + Math.sin(m.h) * off, cy = m.y - Math.cos(m.h) * off;
-    const c = Math.cos(m.h), sn = Math.sin(m.h);
-    const corners = [[-w / 2, -dpt / 2], [w / 2, -dpt / 2], [w / 2, dpt / 2], [-w / 2, dpt / 2], [0, 0], [0, -dpt / 2], [0, dpt / 2]].map(([f, r]) => [cx + c * f + sn * r, cy + sn * f - c * r]);
-    if (corners.some(([X, Y]) => inside(X, Y))) return false;
-    const rr = Math.hypot(w, dpt) / 2;
-    if (blds.some(b => Math.hypot(b.x - cx, b.y - cy) < (b.rr + rr) * 0.8)) return false;
-    blds.push({x: cx, y: cy, h: m.h, w, d: dpt, rr, name, col: name ? '#ffe27a' : ['#c8ced8', '#d8d0c3', '#bfc9d8', '#d7d2e2', '#c9d6c6', '#e0d6cc'][Math.floor(Math.random() * 6)]});
-    return true;
-  };
-  for (const l of C.lms) { for (let k = 0; k < 8; k++) if (tryB(l.s + (k % 2 ? 1 : -1) * k * 6, l.side, 26, 18, l.name)) break; }
-  for (const p of C.pieces) {
-    if (p.jct) continue;
-    for (const side of ['L', 'R']) for (let q = p.s0 + 8; q < p.s1 - 6; q += 20 + Math.random() * 16) tryB(q, side, 12 + Math.random() * 16, 10 + Math.random() * 14, null);
-  }
-  S.blds = blds;
-  // trees
-  for (const p of C.pieces) {
-    if (p.jct) continue;
-    for (let q = p.s0 + 5; q < p.s1; q += 11) {
-      if (C.bridges.some(b => Math.abs(q - b.s) < 34)) continue;
-      for (const d of [p.n * LW + 2.6, -(p.med + p.opp * LW) - 2.6]) {
-        const t = posAt(C, q, d), r0 = 1.2 + Math.random() * 0.5;
-        let bad = false;
-        for (const o of samples) { const dx = t.x - o.x, dy = t.y - o.y, al = dx * o.c + dy * o.s; if (Math.abs(al) > o.half) continue; const lat = dx * o.s - dy * o.c; if (lat > -o.L + 3.6 && lat < o.R - 3.6) { bad = true; break; } }
-        if (!bad) { S.trees.moveTo(t.x + r0, t.y); S.trees.arc(t.x, t.y, r0, 0, Math.PI * 2); }
-      }
-    }
-  }
-  return S;
-}
 
 /* ------------------------------------------------------------------ audio / speech */
-let AC = null, sirenNode = null;
+let AC = null, sirenNode = null, engNode = null;
 function audio() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } } if (AC && AC.state === 'suspended') AC.resume().catch(() => {}); return AC; }
 function beep(f, dur, type = 'sine', vol = 0.12) {
   const a = AC; if (!a || !G.sound) return;
   try { const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.value = f; g.gain.value = vol; g.gain.setTargetAtTime(0, a.currentTime + dur * 0.6, dur * 0.25); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + dur + 0.1); } catch (e) {}
 }
+function horn() { beep(392, 0.55, 'square', 0.05); beep(494, 0.55, 'square', 0.05); }
 function siren(on) {
   if (!AC) return;
   try {
@@ -551,46 +477,68 @@ function siren(on) {
   } catch (e) {}
 }
 function sirenVol(v) { if (sirenNode) sirenNode.g.gain.value = 0.025 * v; }
+function engineSound(on) {
+  if (!AC) return;
+  try {
+    if (on && !engNode) {
+      const o = AC.createOscillator(), o2 = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain();
+      o.type = 'sawtooth'; o2.type = 'triangle'; o.frequency.value = 36; o2.frequency.value = 18; f.type = 'lowpass'; f.frequency.value = 260; g.gain.value = 0;
+      o.connect(f); o2.connect(f); f.connect(g).connect(AC.destination); o.start(); o2.start(); engNode = {o, o2, f, g};
+    } else if (!on && engNode) { engNode.o.stop(); engNode.o2.stop(); engNode = null; }
+  } catch (e) {}
+}
+function engineUpdate() {
+  const P = G.P, want = G.mode === 'play' && P && P.engine && !G.paused && !G.over && G.sound;
+  if (want !== !!engNode) engineSound(want);
+  if (!engNode) return;
+  const f = 34 + P.v * 3.0 + P.thr * 26, t = AC.currentTime;
+  engNode.o.frequency.setTargetAtTime(f, t, 0.08); engNode.o2.frequency.setTargetAtTime(f / 2, t, 0.08);
+  engNode.f.frequency.setTargetAtTime(220 + P.thr * 380 + P.v * 8, t, 0.1);
+  engNode.g.gain.setTargetAtTime(0.03 + P.thr * 0.03, t, 0.12);
+}
 function speak(t) {
   if (!G.sound || !window.speechSynthesis) return;
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'ko-KR'; u.rate = 1.08; speechSynthesis.speak(u); } catch (e) {}
 }
+function hush() { siren(false); engineSound(false); try { speechSynthesis.cancel(); } catch (e) {} }
 
 /* ------------------------------------------------------------------ state */
-const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-const $ = id => document.getElementById(id);
-let W = 0, H = 0, DPR = 1;
-const G = {mode: 'menu', sound: true, C: null, S: null, t: 0};
+const G = {mode: 'menu', sound: true, C: null, W: null, t: 0, dt: 0.016, view: 'chase'};
 const K = {};
-const lastRel = {}, lastPress = {};
+const lastRel = {};
+const OPT = {mode: 'test', view: 'chase', gfx: isTouch ? 'low' : 'high'};
+try { Object.assign(OPT, JSON.parse(localStorage.getItem('dt3d-opt') || '{}')); } catch (e) {}
+function saveOpt() { try { localStorage.setItem('dt3d-opt', JSON.stringify(OPT)); } catch (e) {} }
+const VIEW_NM = {chase: '차량 뒤', cockpit: '운전석', top: '위에서'};
 
 function newGame(idx) {
+  if (!HAS3D) return;
   const def = COURSES[idx];
-  const C = buildCourse(def), S = buildScene(C);
-  const p0 = C.pieces[0];
-  G.idx = idx; G.C = C; G.S = S; G.t = 0; G.mode = 'play'; G.paused = false; G.over = false; G.endAt = 0;
+  const C = buildCourse(def);
+  G.idx = idx; G.C = C; G.t = 0; G.mode = 'play'; G.paused = false; G.over = false; G.endAt = 0;
+  G.practice = OPT.mode === 'practice'; G.view = OPT.view; G.dqCool = {}; G.dqs = [];
   G.score = 100; G.deds = []; G.toasts = []; G.instr = null; G.dqMsg = null;
-  G.cars = []; G.spawnT = 0.5; G.backT = 4; G.oppT = 1; G.emerg = null; G.mirror = null;
-  G.overT = 0; G.lastSpeedDed = -99; G.curbT = -99; G.needPreview = true; G.noted = new Set();
-  G.P = {s: 3, d: p0.n * LW - 1.0, v: 0, thr: 0, brk: 0, latV: 0, sig: 0, sigSince: 0, lookL: -99, lookR: -99, belt: false,
+  G.cars = []; G.spawnT = 0.5; G.backT = 4; G.oppT = 1; G.emerg = null; G.mirror = null; G.look = null; G.headYaw = 0; G.wheelA = 0; G.camShift = -1;
+  G.overT = 0; G.lastSpeedDed = -99; G.curbT = -99; G.needPreview = true; G.noted = new Set(); G.hintT = -99; G.train = null;
+  G.P = {s: 3, d: C.pieces[0].n * LW - 1.0, v: 0, thr: 0, brk: 0, latV: 0, sig: 0, sigSince: 0, lookL: -99, lookR: -99, belt: false, engine: false, gear: 'P',
          started: false, lastLC: -99, lcPend: 0, lcT: 0, cntBrake: 0, cntStart: 0, cntSwerve: 0, brakeFlag: false, startFlag: false,
-         curJ: null, prevFront: 3 + HALF, h: 0, yaw: 0, dPrev: 0};
-  G.P.lane = laneOf(G.P.d, p0.n); G.P.lineIdx = Math.floor(G.P.d / LW);
-  for (const J of C.juncs) Object.assign(J, {passed: false, stopped: false, overDed: false, inStop: 0, spdDed: false, done: false});
+         curJ: null, prevFront: 3 + HALF, h: 0, yaw: 0, acc: 0};
+  G.P.lane = laneOf(G.P.d, C.pieces[0].n); G.P.lineIdx = Math.floor(G.P.d / LW);
+  for (const J of C.juncs) Object.assign(J, {passed: false, stopped: false, overDed: false, inStop: 0, spdDed: false, goT: 0, honked: false});
   for (const e of C.events) e.done = false;
   for (const cw of C.cws) { cw.peds = []; cw.stopped = false; cw.passed = false; cw.gT = 0; }
-  // initial traffic
+  setWorld(C);
   for (let i = 0; i < 5; i++) { const s = 25 + i * 28 + Math.random() * 10, p = pieceAt(C, s); const lane = 1 + Math.floor(Math.random() * Math.max(1, p.n - 1)); if (okSpot(s, lane, 12)) addCar(s, lane, false); }
   const pos = posAt(C, G.P.s, G.P.d); G.cam = {h: pos.h};
-  $('menu').hidden = true; $('result').hidden = true; $('pause').hidden = true; $('pausebtn').hidden = false;
-  $('touch').hidden = !isTouch;
-  toast('안전띠(B)를 매고, 좌측 방향지시등(Q)을 켠 뒤 출발하세요', 'info', 6);
+  $('menu').hidden = true; $('result').hidden = true; $('pause').hidden = true; $('topbtns').hidden = false;
+  $('touch').hidden = !isTouch; $('prep').hidden = false; syncButtons();
+  toast(G.practice ? '연습 모드: 실격 사유가 생겨도 끝까지 주행합니다' : '출발 준비를 마친 뒤 출발하세요', 'info', 4);
 }
 
-const CAR_COLS = ['#d8dde6', '#2b2f36', '#9aa3ad', '#b83a3a', '#2f5fa8', '#e9e4d8', '#456b4c', '#6c4a8f', '#c9a227'];
+const CAR_COLS = ['#d8dde6', '#2b2f36', '#9aa3ad', '#b83a3a', '#2f5fa8', '#e9e4d8', '#456b4c', '#6c4a8f', '#c9a227', '#f2f2f2', '#1d2a44'];
 function addCar(s, lane, opp, opts = {}) {
   const bus = !opp && !opts.amb && Math.random() < 0.08;
-  const c = Object.assign({s, lane, opp, v: 0, v0: (36 + Math.random() * 14) / 3.6, len: bus ? 10.5 : CL, wid: bus ? 2.45 : CW, col: bus ? '#3f8f5a' : CAR_COLS[Math.floor(Math.random() * CAR_COLS.length)], bus, free: false, trav: 0}, opts);
+  const c = Object.assign({s, lane, opp, v: 0, v0: (36 + Math.random() * 14) / 3.6, len: bus ? 10.5 : CL, wid: bus ? 2.45 : CW, col: bus ? (Math.random() < 0.5 ? '#3f8f5a' : '#2f63b8') : CAR_COLS[Math.floor(Math.random() * CAR_COLS.length)], bus, suv: !bus && Math.random() < 0.32, free: false, trav: 0, a: 0}, opts);
   const p = pieceAt(G.C, s); c.v0 = Math.min(c.v0, (p.lim + 2) / 3.6); if (opts.amb) c.v0 = 21;
   c.v = opts.v ?? c.v0 * 0.9;
   c.d = opp ? -(p.med + laneC(lane)) : laneC(lane);
@@ -606,30 +554,61 @@ function okSpot(s, lane, gap) {
 function toast(msg, kind = 'bad', life = 3.2) { G.toasts.push({msg, kind, t: G.t, life}); if (G.toasts.length > 5) G.toasts.shift(); }
 function deduct(pts, msg) {
   if (G.over) return;
-  G.score -= pts; G.deds.push({pts, msg}); toast(`−${pts}  ${msg}`, 'bad'); beep(330, 0.25, 'square', 0.08);
-  if (G.score < 70) finishGame(false, '감점 누적으로 70점 미만 (시험 중단)');
+  G.score -= pts; G.deds.push({pts, msg, s: G.P.s}); toast(`−${pts}  ${msg}`, 'bad'); beep(330, 0.25, 'square', 0.08);
+  if (G.score < 70 && !G.practice) finishGame(false, '감점 누적으로 70점 미만 (시험 중단)');
 }
-function dq(msg) { if (G.over) return; G.dqMsg = msg; toast('실격: ' + msg, 'dq', 5); beep(180, 0.7, 'sawtooth', 0.12); speak('실격입니다. ' + msg); finishGame(false, msg); }
+function dq(msg, key = msg) {
+  if (G.over) return;
+  if (G.practice) {
+    if ((G.dqCool[key] ?? -99) > G.t) return;
+    G.dqCool[key] = G.t + 6; G.dqs.push(msg); G.deds.push({pts: 0, dq: true, msg, s: G.P.s});
+    toast('실격 사유: ' + msg, 'dq', 4.5); beep(180, 0.5, 'sawtooth', 0.1); speak('실격 사유입니다. ' + msg);
+    return;
+  }
+  G.dqMsg = msg; G.deds.push({pts: 0, dq: true, msg, s: G.P.s});
+  toast('실격: ' + msg, 'dq', 5); beep(180, 0.7, 'sawtooth', 0.12); speak('실격입니다. ' + msg); finishGame(false, msg);
+}
 function finishGame(pass, why) {
   if (G.over) return;
-  G.over = true; G.pass = pass; G.why = why; G.endAt = G.t + 2.2; siren(false);
-  if (pass) { beep(660, 0.2); setTimeout(() => beep(880, 0.35), 200); speak(`시험이 종료되었습니다. ${G.score}점, 합격입니다.`); }
+  G.over = true; G.pass = pass && !G.dqs.length; G.why = why; G.endAt = G.t + 2.4; siren(false);
+  $('prep').hidden = true;
+  if (pass) { beep(660, 0.2); setTimeout(() => beep(880, 0.35), 200); speak(G.practice ? `연습이 끝났습니다. ${G.score}점입니다.` : `시험이 종료되었습니다. ${G.score}점, ${G.score >= 70 ? '합격입니다' : '불합격입니다'}.`); }
 }
 function showResult() {
-  G.mode = 'result'; $('pausebtn').hidden = true; $('touch').hidden = true;
-  const ok = G.pass && G.score >= 70;
-  $('rBig').textContent = ok ? '합격' : '불합격'; $('rBig').style.color = ok ? '#5fe08a' : '#ff5a5a';
-  $('rScore').textContent = `${COURSES[G.idx].id}코스 · 점수 ${Math.max(0, G.score)}점`;
-  $('rWhy').textContent = ok ? '' : (G.why || '');
+  G.mode = 'result'; $('topbtns').hidden = true; $('touch').hidden = true; $('prep').hidden = true; hush();
+  const ok = G.pass && G.score >= 70, C = G.C;
+  if (G.practice) {
+    $('rBig').textContent = '연습 종료'; $('rBig').style.color = 'var(--y)';
+    $('rWhy').textContent = G.dqs.length ? `시험이었다면 불합격 · 실격 사유 ${G.dqs.length}건` : ok ? '시험이었다면 합격 점수입니다' : G.over && G.why ? G.why : '시험이었다면 불합격 (70점 미만)';
+    $('rWhy').style.color = G.dqs.length || !ok ? '#ff8a8a' : '#5fe08a';
+  } else {
+    $('rBig').textContent = ok ? '합격' : '불합격'; $('rBig').style.color = ok ? '#5fe08a' : '#ff5a5a';
+    $('rWhy').textContent = ok ? '' : (G.why || ''); $('rWhy').style.color = '#ff8a8a';
+  }
+  $('rScore').textContent = `${C.def.id}코스 · 점수 ${Math.max(0, G.score)}점 · 주행 ${Math.round(Math.min(G.P.s, C.total))}m / ${Math.round(C.total)}m`;
   const list = $('rList'); list.innerHTML = '';
   if (!G.deds.length) { const li = document.createElement('li'); li.textContent = '감점 없음'; list.appendChild(li); }
-  G.deds.forEach(d => { const li = document.createElement('li'); li.textContent = `−${d.pts}점 · ${d.msg}`; list.appendChild(li); });
+  G.deds.forEach(d => { const li = document.createElement('li'); li.textContent = d.dq ? `실격 · ${d.msg}` : `−${d.pts}점 · ${d.msg}`; if (d.dq) li.className = 'dqi'; list.appendChild(li); });
   $('result').hidden = false;
+  requestAnimationFrame(() => {
+    const c = $('rMap'), r = c.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+    c.width = r.width * dpr; c.height = r.height * dpr;
+    const c2 = c.getContext('2d'); c2.scale(dpr, dpr);
+    const m = drawMini(c2, C, 0, 0, r.width, r.height, Math.min(G.P.s, C.total), {lw: 4});
+    c2.font = '900 11px "Noto Sans KR",sans-serif'; c2.textAlign = 'center'; c2.textBaseline = 'middle';
+    G.deds.forEach((d, i) => {
+      const q = posAt(C, Math.min(d.s, C.total)); const [a0, b] = m(q.x, q.y), a = Math.max(11, Math.min(r.width - 11, a0)), cy = Math.max(11, b - 14);
+      c2.fillStyle = d.dq ? '#d0021b' : '#ff8a1a'; c2.strokeStyle = '#fff'; c2.lineWidth = 2;
+      c2.beginPath(); c2.arc(a, cy, 9, 0, 7); c2.fill(); c2.stroke();
+      if (b - cy > 9) { c2.beginPath(); c2.moveTo(a - 4, cy + 7); c2.lineTo(a + 4, cy + 7); c2.lineTo(a0, b - 1); c2.fill(); }
+      c2.fillStyle = '#fff'; c2.fillText(String(i + 1), a, cy + 0.5);
+    });
+  });
 }
 
 /* ------------------------------------------------------------------ input */
 const HOLD = new Set(['left', 'right', 'up', 'down', 'hard']);
-const KEYMAP = {ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', ' ': 'hard', q: 'sigL', e: 'sigR', a: 'lookL', d: 'lookR', b: 'belt', p: 'pause', Escape: 'pause'};
+const KEYMAP = {ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', ' ': 'hard', q: 'sigL', e: 'sigR', a: 'lookL', d: 'lookR', b: 'belt', p: 'pause', Escape: 'pause', Enter: 'engine', g: 'gear', v: 'view'};
 function press(k) {
   audio();
   if (HOLD.has(k)) {
@@ -646,22 +625,34 @@ function release(k) {
   K[k] = false; lastRel[k] = performance.now() / 1000;
   if (k === 'up') K.boost = false; if (k === 'down') K.hardTap = false;
 }
+function hint(msg) { if (G.t - G.hintT < 1.2) return; G.hintT = G.t; toast(msg, 'warn', 2.6); beep(440, 0.12, 'triangle', 0.06); }
 function tap(k) {
   if (k === 'pause') { togglePause(); return; }
   if (G.mode !== 'play' || G.over || G.paused) return;
   const P = G.P;
+  if (k === 'view') { setView({chase: 'cockpit', cockpit: 'top', top: 'chase'}[G.view]); return; }
   if (k === 'sigL' || k === 'sigR') {
     const d = k === 'sigL' ? -1 : 1;
     if (P.sig === d) P.sig = 0; else { P.sig = d; P.sigSince = G.t; }
     beep(1200, 0.04, 'square', 0.05);
   } else if (k === 'lookL' || k === 'lookR') {
     if (k === 'lookL') P.lookL = G.t; else P.lookR = G.t;
-    G.mirror = {side: k === 'lookL' ? -1 : 1, t: G.t};
+    G.mirror = {side: k === 'lookL' ? -1 : 1, t: G.t}; G.look = {side: k === 'lookL' ? -1 : 1, t: G.t};
   } else if (k === 'belt') {
     if (P.v > 0.2) { if (P.belt) dq('주행 중 안전띠 해제'); return; }
     P.belt = !P.belt; beep(P.belt ? 900 : 500, 0.08, 'triangle', 0.1);
     toast(P.belt ? '안전띠 착용' : '안전띠 해제', 'info', 1.6);
+  } else if (k === 'engine') {
+    if (P.engine) { if (P.v < 0.2 && P.gear === 'P') { P.engine = false; toast('시동 끔', 'info', 1.4); } return; }
+    if (!(K.down || K.hard)) return hint('브레이크(↓)를 밟은 채로 시동을 거세요');
+    P.engine = true; beep(120, 0.5, 'sawtooth', 0.05); toast('시동 ON', 'good', 1.4);
+  } else if (k === 'gear') {
+    if (!P.engine) return hint('먼저 시동을 거세요 (브레이크 + Enter)');
+    if (P.v > 0.3) return hint('완전히 정차한 뒤 기어를 바꾸세요');
+    if (!(K.down || K.hard)) return hint('브레이크(↓)를 밟은 채로 기어를 바꾸세요');
+    P.gear = P.gear === 'D' ? 'P' : 'D'; beep(700, 0.06, 'square', 0.05); toast(`기어 ${P.gear}`, 'info', 1.2);
   }
+  syncButtons();
 }
 addEventListener('keydown', e => {
   const k = KEYMAP[e.key] || KEYMAP[e.key.toLowerCase?.()];
@@ -672,25 +663,45 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { const k = KEYMAP[e.key] || KEYMAP[e.key.toLowerCase?.()]; if (k) release(k); });
 addEventListener('blur', () => { for (const k of HOLD) release(k); if (G.mode === 'play' && !G.paused && !G.over) togglePause(); });
-const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
-document.querySelectorAll('#touch .tb').forEach(el => {
+document.querySelectorAll('#touch .tb, #prep button').forEach(el => {
   const k = el.dataset.k;
-  el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) {} press(k); if (HOLD.has(k)) el.classList.add('on'); });
+  el.addEventListener('pointerdown', e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) {} press(k); if (HOLD.has(k)) el.classList.add('on'); el.blur?.(); });
   const up = e => { e.preventDefault(); release(k); el.classList.remove('on'); };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
+  el.addEventListener('click', e => e.preventDefault());
 });
 function togglePause() {
   if (G.mode !== 'play' || G.over) return;
   G.paused = !G.paused; $('pause').hidden = !G.paused;
-  if (G.paused) { siren(false); try { speechSynthesis.cancel(); } catch (e) {} }
+  if (G.paused) { hush(); syncButtons(); }
+}
+function setView(v) { G.view = v; OPT.view = v; G.camShift = -1; saveOpt(); syncButtons(); toast(`시점: ${VIEW_NM[v]}`, 'info', 1.2); }
+function syncButtons() {
+  $('viewbtn').textContent = `시점: ${VIEW_NM[G.view] || ''}`;
+  $('pView').textContent = `시점: ${VIEW_NM[G.view] || ''}`;
+  $('pGfx').textContent = `그래픽: ${OPT.gfx === 'high' ? '높음' : '낮음'}`;
+  $('pSound').textContent = G.sound ? '소리 끄기' : '소리 켜기';
+  document.querySelectorAll('.seg').forEach(seg => seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', OPT[seg.dataset.opt] === b.dataset.v)));
+  const P = G.P; if (!P) return;
+  const st = [P.belt, P.engine, P.gear === 'D', P.sig === -1], ids = ['prBelt', 'prEng', 'prGear', 'prSig'];
+  const nx = st.indexOf(false);
+  ids.forEach((id, i) => { $(id).classList.toggle('ok', st[i]); $(id).classList.toggle('next', i === nx); });
+  $('prGear').firstChild.textContent = P.gear === 'D' ? '③ 기어 D ✓' : '③ 기어 D';
+  $('prHint').textContent = nx === 0 ? '안전띠부터 매세요.' : nx === 1 ? '브레이크(↓)를 밟은 채로 시동(Enter)을 거세요.' : nx === 2 ? '브레이크(↓)를 밟은 채로 기어(G)를 D로 바꾸세요.' : nx === 3 ? '좌측 방향지시등(Q)을 켜세요.' : '준비 완료! 주변을 확인하고 천천히 가속(↑)하세요.';
 }
 $('pausebtn').onclick = togglePause;
+$('viewbtn').onclick = () => { audio(); tap('view'); };
 $('pResume').onclick = togglePause;
-$('pSound').onclick = () => { G.sound = !G.sound; $('pSound').textContent = G.sound ? '음성 안내 끄기' : '음성 안내 켜기'; if (!G.sound) { siren(false); try { speechSynthesis.cancel(); } catch (e) {} } };
+$('pView').onclick = () => { G.view = {chase: 'cockpit', cockpit: 'top', top: 'chase'}[G.view]; OPT.view = G.view; saveOpt(); syncButtons(); };
+$('pGfx').onclick = () => { OPT.gfx = OPT.gfx === 'high' ? 'low' : 'high'; saveOpt(); applyGfx(); syncButtons(); };
+$('pSound').onclick = () => { G.sound = !G.sound; if (!G.sound) hush(); syncButtons(); };
 $('pMenu').onclick = () => { G.paused = false; $('pause').hidden = true; toMenu(); };
 $('rRetry').onclick = () => { audio(); newGame(G.idx); };
 $('rMenu').onclick = toMenu;
-function toMenu() { G.mode = 'menu'; siren(false); $('result').hidden = true; $('pausebtn').hidden = true; $('touch').hidden = true; $('menu').hidden = false; }
+function toMenu() { G.mode = 'menu'; hush(); $('result').hidden = true; $('topbtns').hidden = true; $('touch').hidden = true; $('prep').hidden = true; $('menu').hidden = false; syncButtons(); }
+document.querySelectorAll('.seg').forEach(seg => seg.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+  OPT[seg.dataset.opt] = b.dataset.v; saveOpt(); if (seg.dataset.opt === 'gfx') applyGfx(); syncButtons();
+})));
 
 /* ------------------------------------------------------------------ simulation */
 function isSolid(s) { let r = 0; for (const z of G.C.solid) if (s >= z[0] && s <= z[1]) r = Math.max(r, z[2]); return r; }
@@ -700,29 +711,30 @@ function updatePlayer(dt) {
   const P = G.P, C = G.C;
   const p = pieceAt(C, P.s);
   // pedals
-  const hard = K.hard || K.hardTap;
+  const hard = K.hard || K.hardTap, drive = P.engine && P.gear === 'D';
   const thrMax = K.boost ? 1 : 0.62;
-  P.thr = K.up ? Math.min(thrMax, P.thr + 1.4 * dt) : Math.max(0, P.thr - 3 * dt);
+  P.thr = K.up && drive ? Math.min(thrMax, P.thr + 1.4 * dt) : Math.max(0, P.thr - 3 * dt);
+  if (K.up && !drive && P.v < 0.1) hint(!P.engine ? '시동이 꺼져 있습니다 (브레이크 + Enter)' : '기어가 P입니다 (브레이크 + G로 D)');
   const bMax = hard ? 1 : (K.down ? 0.55 : 0);
   P.brk = bMax > P.brk ? Math.min(bMax, P.brk + (hard ? 6 : 2.2) * dt) : Math.max(bMax, P.brk - 4 * dt);
   let acc = P.thr * 3.6 - P.brk * 9.0 - (P.v > 0.05 ? 0.12 + 0.0045 * P.v * P.v : 0);
-  if (P.started && P.thr === 0 && P.brk < 0.15 && P.v < 1.4) acc += 0.35; // creep
+  if (P.started && drive && P.thr === 0 && P.brk < 0.15 && P.v < 1.4) acc += 0.35; // creep
   P.v = Math.max(0, P.v + acc * dt);
-  if (P.v < 0.02 && P.brk > 0.05) P.v = 0;
+  if (P.v < 0.02 && (P.brk > 0.05 || !drive)) P.v = 0;
   P.acc = acc;
   // harsh events
   if (P.thr * 3.6 > 2.6 && P.v < 4.2) { if (!P.startFlag) { P.startFlag = true; P.cntStart++; deduct(5, `급출발 (${P.cntStart}/3)`); if (P.cntStart >= 3) dq('급출발 3회'); } } else if (P.thr < 0.4) P.startFlag = false;
   if (P.brk > 0.72 && P.v > 4.2) { if (!P.brakeFlag) { P.brakeFlag = true; P.cntBrake++; deduct(5, `급제동 (${P.cntBrake}/3)`); if (P.cntBrake >= 3) dq('급브레이크 3회'); } } else if (P.brk < 0.4) P.brakeFlag = false;
   // start
   if (!P.started && P.v > 0.3) {
-    P.started = true;
-    if (!P.belt) return dq('안전띠 미착용');
+    P.started = true; $('prep').hidden = true;
+    if (!P.belt) { dq('안전띠 미착용'); if (G.over) return; }
     if (P.sig !== -1) deduct(5, '출발 시 좌측 방향지시등 미작동');
   }
   // steering
   const J = p.jct;
   if (J) {
-    if (P.curJ !== J) enterJ(J);
+    if (P.curJ !== J) { enterJ(J); if (G.over) return; }
     const u = Math.min(1, Math.max(0, (P.s - J.s0) / (J.s1 - J.s0))), sm = u * u * (3 - 2 * u);
     P.d = J.dIn + (J.dOut - J.dIn) * sm; P.latV = 0;
   } else {
@@ -735,12 +747,13 @@ function updatePlayer(dt) {
     P.d += P.latV * dt;
     // edges
     const leftHard = p.opp > 0 || p.med > 0;
-    if (P.d < 0.92) { if (leftHard) return dq('중앙선 침범'); P.d = 0.92; }
+    if (P.d < 0.92) { if (leftHard) { dq('중앙선 침범'); if (G.over) return; } P.d = 0.92; P.latV = Math.max(0, P.latV); }
     const maxD = p.n * LW - 0.92;
     if (P.d > maxD) { P.d = maxD; if (P.latV > 0.25 && G.t - G.curbT > 5) { G.curbT = G.t; deduct(5, '연석(차도 가장자리) 접촉'); } P.latV = Math.min(P.latV, 0); }
     // lane crossing
     const li = Math.floor(P.d / LW);
     if (li !== P.lineIdx && li >= 0 && li < p.n && P.lineIdx >= 0 && P.lineIdx < p.n) onLaneCross(P.lineIdx + 1, li + 1);
+    if (G.over) return;
     P.lineIdx = li;
     if (P.lcPend && Math.abs(P.d - laneC(laneOf(P.d, p.n))) < 0.4 && !K.left && !K.right) { P.lcT += dt; if (P.lcT > 0.6) { const nj = nextJ(P.s), turnDir = nj && nj.k !== 'S' && nj.stopS - P.s < 120 ? (nj.k === 'R' ? 1 : -1) : 0; if (P.sig === P.lcPend && P.sig !== turnDir) P.sig = 0; P.lcPend = 0; } } else P.lcT = 0;
   }
@@ -753,7 +766,7 @@ function enterJ(J) {
   const P = G.P; P.curJ = J;
   const lane = laneOf(P.d, J.inc.n);
   J.dIn = P.d; J.dOut = P.d;
-  if (J.entry && !J.entry.includes(lane)) return dq(J.dqMsg || `지정코스 이탈 (${J.entry.join('·')}차로에서 진입해야 함)`);
+  if (J.entry && !J.entry.includes(lane)) { dq(J.dqMsg || `지정코스 이탈 (${J.entry.join('·')}차로에서 진입해야 함)`); if (G.over) return; }
   const need = J.k === 'R' ? 1 : (J.k === 'L' || J.k === 'U') ? -1 : 0;
   if (need && P.sig !== need) deduct(5, '회전 시 방향지시등 미작동');
   if (J.look && !(G.t - P.lookL < 7 && G.t - P.lookR < 7)) deduct(5, '진입 전 좌·우측 안전 미확인');
@@ -784,9 +797,9 @@ function onLaneCross(from, to) {
     if (gap > -(c.len + CL) / 2 && gap < 5) danger = true;
     else if (gap >= 5 && gap < 22 && c.v > P.v + 1.5) danger = true;
   }
-  if (danger) return dq(looked ? '진로변경 시 후방차량 진행 방해' : '후방 미확인 진로변경으로 후방차량 진행 방해');
+  if (danger) { dq(looked ? '진로변경 시 후방차량 진행 방해' : '후방 미확인 진로변경으로 후방차량 진행 방해'); if (G.over) return; }
   if (!looked) deduct(5, '진로변경 전 사이드미러·고개 돌려 확인 안 함');
-  if (now - P.lastLC < 2.5) { P.cntSwerve++; deduct(5, `연속 진로변경·급조작 (${P.cntSwerve}/3)`); if (P.cntSwerve >= 3) return dq('급조작 3회'); }
+  if (now - P.lastLC < 2.5) { P.cntSwerve++; deduct(5, `연속 진로변경·급조작 (${P.cntSwerve}/3)`); if (P.cntSwerve >= 3) { dq('급조작 3회'); if (G.over) return; } }
   P.lastLC = now; P.lcPend = dir;
 }
 
@@ -798,6 +811,11 @@ function junctionRules(dt) {
     const ph = J.light ? phaseOf(J.light, G.t) : 'G';
     const redFor = J.k === 'S' ? !(ph === 'G' || ph === 'Y') : J.k === 'L' ? !(ph === 'L' || ph === 'Y2') : J.k === 'U' ? (J.uLeftOnly ? !(ph === 'L' || ph === 'Y2') : (ph === 'G' || ph === 'Y')) : !(ph === 'G' || ph === 'Y');
     if (P.v < 0.3 && front > J.stopS - 14 && front <= J.stopS + 1.2) J.stopped = true;
+    // horn from the car behind when the driver idles at a green light
+    if (J.light && P.started && P.v < 0.3 && front > J.stopS - 9 && front <= J.stopS + 1.5 && !redFor && J.k !== 'R') {
+      J.goT += dt;
+      if (J.goT > 4.5 && !J.honked && G.cars.some(c => !c.opp && !c.free && Math.abs(c.d - P.d) < 1.8 && c.s < P.s && P.s - c.s < 16)) { J.honked = true; horn(); toast('뒤차 경적: 신호가 바뀌었습니다. 출발하세요', 'warn', 2.6); }
+    } else J.goT = 0;
     const chk = J.s0 - 1;
     if (J.light && !J.overDed && P.v < 0.3 && front > J.stopS + 0.4 && front < chk && redFor) { J.overDed = true; deduct(5, '정지선 침범'); }
     if (P.prevFront < chk && front >= chk) {
@@ -812,7 +830,7 @@ function junctionRules(dt) {
   }
   const J = P.curJ;
   if (J) {
-    if ((J.k === 'S' || J.k === 'L') && P.v < 0.3) { J.inStop += dt; if (J.inStop > 1.2) return dq('교차로 내 정차 (신호위반)'); } else J.inStop = 0;
+    if ((J.k === 'S' || J.k === 'L') && P.v < 0.3) { J.inStop += dt; if (J.inStop > 1.2) { J.inStop = -1e9; return dq('교차로 내 정차 (신호위반)'); } } else if (J.inStop > 0) J.inStop = 0;
     const lim = J.look ? 20 : 25;
     if (J.k !== 'S' && P.v * 3.6 > lim + 0.5 && !J.spdDed) { J.spdDed = true; deduct(5, `교차로 회전 시 서행 위반 (${lim}km/h 이하)`); }
   }
@@ -839,17 +857,14 @@ function pedestrians(dt) {
       if (cw.gT < dt * 1.5) cw.spawnT = 1.2;
       if (near && cw.gT < 4.5 && (cw.spawnT -= dt) <= 0 && cw.peds.length < 5) {
         cw.spawnT = 0.7 + Math.random() * 1.6;
-        const fr = true;
-        cw.peds.push({d: fr ? cw.nR + 2.6 : -cw.nL - 2.6, dir: fr ? -1 : 1, v: 1.4 + Math.random() * 0.5, s: cw.s0 + 0.6 + Math.random() * 2.3, ph: Math.random() * 6, col: ['#e24b4b', '#3b7be0', '#f2b12d', '#7c4fc9', '#27a37a'][Math.floor(Math.random() * 5)]});
+        cw.peds.push({d: cw.nR + 2.6, dir: -1, v: 1.4 + Math.random() * 0.5, s: cw.s0 + 0.6 + Math.random() * 2.3, ph: Math.random() * 6, col: ['#e24b4b', '#3b7be0', '#f2b12d', '#7c4fc9', '#27a37a', '#f0f0f0', '#e57ab0'][Math.floor(Math.random() * 7)]});
       }
     } else cw.gT = 0;
     for (const q of cw.peds) {
-      const ahead = q.dir < 0 ? q.d : -q.d;
-      // stop if a car is right in their path
       q.d += q.dir * q.v * dt; q.ph += dt * 6;
-      if (!G.over && q.s > P.s - HALF && q.s < P.s + HALF && Math.abs(q.d - P.d) < 1.25) dq('보행자 사고');
+      if (!G.over && !q.gone && q.s > P.s - HALF && q.s < P.s + HALF && Math.abs(q.d - P.d) < 1.25) { q.gone = true; P.v = 0; dq('보행자 사고'); }
     }
-    cw.peds = cw.peds.filter(q => q.dir < 0 ? q.d > -cw.nL - 3 : q.d < cw.nR + 3);
+    cw.peds = cw.peds.filter(q => !q.gone && (q.dir < 0 ? q.d > -cw.nL - 3 : q.d < cw.nR + 3));
   }
 }
 
@@ -911,6 +926,7 @@ function traffic(dt) {
       }
     }
     const a = idm(c.v, c.v0, gap, c.v - lv);
+    c.a = a;
     c.v = Math.max(0, c.v + a * dt);
     const p0 = pieceAt(C, c.s);
     c.s += c.v * dt / Math.max(0.3, 1 + c.d * kappa(p0));
@@ -925,12 +941,17 @@ function traffic(dt) {
     if (c.lane > p.n) { toFree(c); continue; }
     c.d = laneC(c.lane);
   }
-  G.cars = G.cars.filter(c => !c.dead && (c.free ? c.trav < 70 : (c.s > P.s - 90 && c.s < P.s + 260)));
+  G.cars = G.cars.filter(c => !c.dead && (c.free ? c.trav < 75 : (c.s > P.s - 90 && c.s < P.s + 260)));
   // collisions
   if (!G.over) for (const c of G.cars) {
-    if (c.free) continue;
-    if (Math.abs(c.s - P.s) < (c.len + CL) / 2 - 0.25 && Math.abs(c.d - P.d) < (c.wid + CW) / 2 - 0.05) { dq(c.amb ? '긴급자동차와 충돌' : '사고 발생 (차량 충돌)'); break; }
+    if (c.free || c.dead) continue;
+    if (Math.abs(c.s - P.s) < (c.len + CL) / 2 - 0.25 && Math.abs(c.d - P.d) < (c.wid + CW) / 2 - 0.05) {
+      const amb = c.amb; if (G.practice) c.dead = true; else c.v = 0; P.v = 0;
+      if (amb && G.emerg) { G.emerg.done = true; siren(false); }
+      dq(amb ? '긴급자동차와 충돌' : '사고 발생 (차량 충돌)'); break;
+    }
   }
+  if (G.practice) G.cars = G.cars.filter(c => !c.dead);
 }
 
 function emergency(dt) {
@@ -942,7 +963,7 @@ function emergency(dt) {
   if (P.lane === a.lane && gap > -2 && gap < 38) {
     E.block += dt;
     if (E.block > 1 && !E.warned) { E.warned = true; toast('긴급자동차 접근! 옆 차로로 비켜 주세요', 'warn', 3); }
-    if (E.block > 8) { dq('긴급자동차 진로 미양보'); siren(false); }
+    if (E.block > 8) { dq('긴급자동차 진로 미양보'); siren(false); if (!G.over) { a.dead = true; E.done = true; G.cars = G.cars.filter(c => c !== a); } return; }
   }
   if (a.s > P.s + 12 && !E.ok) { E.ok = true; toast('✓ 긴급자동차 양보 완료', 'good', 2); }
   if (a.s > P.s + 160) { E.done = true; siren(false); }
@@ -963,12 +984,12 @@ function events() {
       if (!e.lane.includes(P.lane)) { if (e.dq) dq(e.msg); else deduct(10, `지시 차로 미준수 (${e.msg})`); }
       else toast(`✓ ${e.letter ? e.letter + ' · ' : ''}${e.msg} 확인`, 'good', 1.8);
     }
-    if (e.emerg) {
+    if (e.emerg && !G.over) {
       const p = pieceAt(G.C, P.s);
       const lane = P.lane >= 1 && P.lane < p.n ? P.lane : Math.max(1, p.n - 1);
       const s = P.s - 75;
       G.cars = G.cars.filter(c => c.opp || c.free || c.lane !== lane || c.s < s - 10 || c.s > P.s);
-      const car = addCar(s, lane, false, {amb: true, col: '#ffffff', v: Math.max(P.v + 5, 14)});
+      const car = addCar(s, lane, false, {amb: true, col: '#ffffff', suv: false, v: Math.max(P.v + 5, 14)});
       car.v0 = 21;
       G.emerg = {car, block: 0, done: false, ok: false, warned: false};
       siren(true); toast('긴급자동차(구급차)가 뒤에서 접근합니다', 'warn', 3.5);
@@ -990,7 +1011,7 @@ function finishCheck() {
 
 function speedRules(dt) {
   const P = G.P, lim = pieceAt(G.C, P.s).lim, kmh = P.v * 3.6;
-  if (kmh >= lim + 10) return dq(`제한속도 초과 (${lim}km/h 구간에서 ${Math.round(kmh)}km/h)`);
+  if (kmh >= lim + 10) return dq(`제한속도 초과 (${lim}km/h 구간에서 ${Math.round(kmh)}km/h)`, '속도');
   if (kmh > lim + 0.5) { G.overT += dt; if (G.overT > 2.5 && G.t - G.lastSpeedDed > 20) { G.lastSpeedDed = G.t; deduct(3, '제한속도 초과'); } } else G.overT = 0;
 }
 
@@ -1015,126 +1036,1023 @@ function step(dt) {
   if (G.over && G.t > G.endAt && G.mode === 'play') showResult();
 }
 
-/* ------------------------------------------------------------------ render */
-function resize() {
-  DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
-  cv.width = W * DPR; cv.height = H * DPR;
+const ORD = ['첫', '두', '세', '네', '다섯', '여섯', '일곱'];
+const TURN_NM = {L: '좌회전', R: '우회전', U: '유턴'};
+function turnInfo(front) {
+  const C = G.C, J = C.juncs.find(j => j.k !== 'S' && j.s0 > front);
+  if (!J) return null;
+  const before = C.juncs.filter(j => j.k === 'S' && j.stopS > front && j.s0 < J.s0).map(j => ({s: j.stopS, kind: '사거리'}))
+    .concat(C.tees.filter(t => t.s - 6 > front && t.s < J.stopS).map(t => ({s: t.s - 6, kind: '삼거리'})))
+    .sort((a, b) => a.s - b.s);
+  return {J, before, n: before.length + 1, nm: TURN_NM[J.k], d: J.stopS - front};
 }
-addEventListener('resize', resize); resize();
-
-let cam = {x: 0, y: 0, h: 0, ppm: 8, cx: 0, cy: 0};
-function w2s(x, y) {
-  const dx = x - cam.x, dy = y - cam.y, a = Math.PI / 2 - cam.h, c = Math.cos(a), s = Math.sin(a);
-  return [cam.cx + (dx * c - dy * s) * cam.ppm, cam.cy - (dx * s + dy * c) * cam.ppm];
+function turnPhrase(ti) {
+  return ti.n === 1 ? `다음 교차로에서 ${ti.nm}` : `교차로 ${ti.n - 1}개 지나 ${ORD[ti.n - 1] || ti.n} 번째 교차로에서 ${ti.nm}`;
 }
-function rrect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function turnNotes() {
+  const P = G.P, front = P.s + HALF, ti = turnInfo(front);
+  if (!ti || !ti.before.length) return;
+  const x = ti.before[0];
+  if (x.s - front < 40 && !G.noted.has(x.s)) {
+    G.noted.add(x.s);
+    const left = ti.n - 1;
+    toast(`이 ${x.kind}는 직진 · ${ti.nm}은 ${left === 1 ? '다음' : ORD[left - 1] + ' 번째'} 교차로`, 'info', 3.2);
+  }
+}
+function nextAction() {
+  const P = G.P, C = G.C;
+  let best = null;
+  for (const e of C.events) if (!e.done && e.lane && e.s > P.s && e.s - P.s < 320) { best = {d: e.s - P.s, txt: `${e.lane.join('·')}차로 확인`, lanes: e.lane}; break; }
+  const J = C.juncs.find(j => j.s0 > P.s);
+  if (J && J.s0 - P.s < 320 && (J.entry || J.k !== 'S')) {
+    const nm = {S: '직진', L: '좌회전', R: '우회전', U: '유턴'}[J.k];
+    const ti = J.k !== 'S' ? turnInfo(P.s + HALF) : null, ord = ti && ti.J === J && ti.n > 1 ? `${ORD[ti.n - 1]} 번째 교차로 ` : '';
+    const cand = {d: J.stopS - P.s - HALF, txt: `${ord}${nm}${J.entry ? ' · ' + J.entry.join('·') + '차로에서' : ''}`, lanes: J.entry};
+    if (!best || cand.d < best.d) best = cand;
+  }
+  if (C.finish && C.finish.s - P.s < 260) { const cand = {d: C.finish.s - 12 - P.s, txt: `종료지점 정차 · ${C.finish.lane}차로`, lanes: [C.finish.lane]}; if (!best || cand.d < best.d) best = cand; }
+  return best;
+}
 
-function drawCar(x, y, h, len, wid, col, opts = {}) {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(h);
-  ctx.fillStyle = 'rgba(0,0,0,.25)'; rrect(-len / 2 + 0.25, -wid / 2 - 0.25, len, wid, 0.5); ctx.fill();
-  ctx.fillStyle = col; rrect(-len / 2, -wid / 2, len, wid, opts.bus ? 0.35 : 0.6); ctx.fill();
-  ctx.lineWidth = 0.08; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.stroke();
-  if (opts.bus) {
-    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(-len / 2 + 0.6, -wid / 2 + 0.25, len - 1.2, wid - 0.5);
-    ctx.fillStyle = '#1b2530'; ctx.fillRect(len / 2 - 0.9, -wid / 2 + 0.2, 0.6, wid - 0.4);
+/* ================================================================== 3D */
+const R3 = {}, TEX = {}, MAT = {}, GEO = {}, CARP = {}, TXT = new Map(), BODY = new Map();
+const Y_SIDE = 0.012, Y_ASPH = 0.03, Y_MARK = 0.045, Y_FIN = 0.052, CURB_H = 0.16;
+const UV_ASPH = 1 / 5, UV_PAVE = 1 / 2.4, UV_GROUND = 1 / 16, DASH = [3, 4.5];
+let PLY = null;
+const _p = T3 ? new T3.Vector3() : null, _s = T3 ? new T3.Vector3() : null, _q = T3 ? new T3.Quaternion() : null, _m4 = T3 ? new T3.Matrix4() : null;
+const _v = T3 ? new T3.Vector3() : null, _v2 = T3 ? new T3.Vector3() : null, _c = T3 ? new T3.Color() : null;
+const YAX = T3 ? new T3.Vector3(0, 1, 0) : null, XAX = T3 ? new T3.Vector3(1, 0, 0) : null;
+const rgb = h => { const c = new T3.Color(h); return [c.r, c.g, c.b]; };
+
+class GB {
+  constructor() { this.pos = []; this.nor = []; this.uv = []; this.col = []; this.idx = []; this.n = 0; this.c = [1, 1, 1]; }
+  v(x, y, z, nx, ny, nz, u, w) { this.pos.push(x, y, z); this.nor.push(nx, ny, nz); this.uv.push(u, w); this.col.push(this.c[0], this.c[1], this.c[2]); return this.n++; }
+  tri(a, b, c) { this.idx.push(a, b, c); }
+  quad(a, b, c, d) { this.idx.push(a, b, d, b, c, d); }
+  geo() {
+    const g = new T3.BufferGeometry();
+    g.setAttribute('position', new T3.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new T3.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('uv', new T3.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('color', new T3.Float32BufferAttribute(this.col, 3));
+    g.setIndex(this.idx); g.computeBoundingSphere(); return g;
+  }
+}
+const nm3 = T3 ? new T3.Matrix3() : null;
+function addGeom(gb, geo, m, col) {
+  const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv, base = gb.n;
+  nm3.getNormalMatrix(m); if (col) gb.c = col;
+  for (let i = 0; i < p.count; i++) {
+    _v.fromBufferAttribute(p, i).applyMatrix4(m); const x = _v.x, y = _v.y, z = _v.z;
+    _v.fromBufferAttribute(n, i).applyMatrix3(nm3).normalize();
+    gb.v(x, y, z, _v.x, _v.y, _v.z, uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
+  }
+  if (geo.index) for (let i = 0; i < geo.index.count; i++) gb.idx.push(base + geo.index.getX(i));
+  else for (let i = 0; i < p.count; i++) gb.idx.push(base + i);
+}
+const VU = (gb, x, y, e, uvS) => gb.v(x, e, -y, 0, 1, 0, x * uvS, y * uvS);
+function polyArea(pts) { let a = 0; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; }
+function fillPoly(gb, pts, uvS = 0.25) {
+  const P = polyArea(pts) < 0 ? pts.slice().reverse() : pts;
+  const ix = P.map(p => VU(gb, p[0], p[1], p[2], uvS));
+  for (let i = 1; i < ix.length - 1; i++) gb.tri(ix[0], ix[i], ix[i + 1]);
+}
+function surfF(gb, F, al, d0, d1, y, uvS) {
+  let pl = -1, pr = -1;
+  for (const a of al) {
+    const L = F(a, d0), R = F(a, d1);
+    const il = VU(gb, L.x, L.y, L.e + y, uvS), ir = VU(gb, R.x, R.y, R.e + y, uvS);
+    if (pl >= 0) gb.quad(pl, pr, ir, il);
+    pl = il; pr = ir;
+  }
+}
+function dashIv(a, b, [on, off]) { const per = on + off, out = []; for (let k = Math.floor(a / per) * per; k < b; k += per) { const s0 = Math.max(a, k), s1 = Math.min(b, k + on); if (s1 > s0 + 1e-4) out.push([s0, s1]); } return out; }
+function stroke(gb, pts, w, y, dash) {
+  let acc = 0; const hw = w / 2;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p = pts[i], q = pts[i + 1], dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy);
+    if (L < 1e-6) continue;
+    const nx = dy / L * hw, ny = -dx / L * hw;
+    for (const [s0, s1] of dash ? dashIv(acc, acc + L, dash) : [[acc, acc + L]]) {
+      const t0 = (s0 - acc) / L, t1 = (s1 - acc) / L;
+      const ax = p.x + dx * t0, ay = p.y + dy * t0, ae = p.e + (q.e - p.e) * t0 + y;
+      const bx = p.x + dx * t1, by = p.y + dy * t1, be = p.e + (q.e - p.e) * t1 + y;
+      gb.quad(VU(gb, ax - nx, ay - ny, ae, 1), VU(gb, ax + nx, ay + ny, ae, 1), VU(gb, bx + nx, by + ny, be, 1), VU(gb, bx - nx, by - ny, be, 1));
+    }
+    acc += L;
+  }
+}
+function wall(gb, pts, right, uvS = 0.5) {
+  let acc = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p = pts[i], q = pts[i + 1], dx = q.x - p.x, dy = q.y - p.y, L = Math.hypot(dx, dy); if (L < 1e-6) continue;
+    let nx = dy / L, ny = -dx / L; if (!right) { nx = -nx; ny = -ny; }
+    const a = gb.v(p.x, p.lo, -p.y, nx, 0, -ny, acc * uvS, p.lo * uvS), b = gb.v(q.x, q.lo, -q.y, nx, 0, -ny, (acc + L) * uvS, q.lo * uvS),
+          c = gb.v(q.x, q.hi, -q.y, nx, 0, -ny, (acc + L) * uvS, q.hi * uvS), d = gb.v(p.x, p.hi, -p.y, nx, 0, -ny, acc * uvS, p.hi * uvS);
+    if (right) gb.quad(a, b, c, d); else gb.quad(b, a, d, c);
+    acc += L;
+  }
+}
+const courseF = C => (s, d) => { const q = posAt(C, s, d); q.e = elevAt(C, s); return q; };
+const bandF = b => { const c = Math.cos(b.h), sn = Math.sin(b.h); return (a, d) => ({x: b.x + c * a + sn * d, y: b.y + sn * a - c * d, e: 0, h: b.h}); };
+function sArr(C, a, b, cv) {
+  const step = cv || C.bridges.some(br => b > br.s - BR_RAMP - 2 && a < br.s + BR_RAMP + 2) ? 2 : 1e9;
+  const n = Math.max(1, Math.ceil((b - a) / step)), out = [];
+  for (let i = 0; i <= n; i++) out.push(a + (b - a) * i / n);
+  return out;
+}
+function lineF(gb, F, al, d, w, y, dash) { stroke(gb, al.map(a => F(a, d)), w, y, dash); }
+function wallF(gb, F, al, d, lo, hi, right) { wall(gb, al.map(a => { const q = F(a, d); return {x: q.x, y: q.y, lo: q.e + lo, hi: q.e + hi}; }), right); }
+function zebraF(gb, F, a0, a1, d0, d1) { for (let o = d0 + 0.3; o < d1 - 0.5; o += 1.0) surfF(gb, F, [a0, a1], o, o + 0.5, Y_MARK, 1); }
+function putG(gb, geo, x, y, cy, yaw, sx, sy, sz, col) { _m4.compose(_p.set(x, cy, -y), _q.setFromAxisAngle(YAX, yaw), _s.set(sx, sy, sz)); addGeom(gb, geo, _m4, col); }
+const putBox = (gb, x, y, cy, yaw, sx, sy, sz, col) => putG(gb, GEO.box, x, y, cy, yaw, sx, sy, sz, col);
+const putCyl = (gb, x, y, cy, r, h, col) => putG(gb, GEO.cyl, x, y, cy, 0, r, h, r, col);
+const _eu = T3 ? new T3.Euler() : null;
+function putDisc(gb, x, y, cy, h, r, th) { _m4.compose(_p.set(x, cy, -y), _q.setFromEuler(_eu.set(0, h, -Math.PI / 2, 'YXZ')), _s.set(r, th, r)); addGeom(gb, GEO.cyl, _m4); }
+const faceYaw = (fx, fy) => Math.atan2(fx, -fy);   // plane +Z → 2D direction (fx, fy)
+function placePlane(root, mat, w, h, x, y, cy, fx, fy) {
+  const m = new T3.Mesh(GEO.plane, mat); m.scale.set(w, h, 1); m.position.set(x, cy, -y); m.rotation.y = faceYaw(fx, fy); m.matrixAutoUpdate = false; m.updateMatrix(); root.add(m); return m;
+}
+
+/* ---------------------------------------------------------------- textures */
+function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+const c2d = c => c.getContext('2d', {willReadFrequently: true});   // CPU-backed canvas: uploads to WebGL synchronously and predictably
+function mkTex(w, h, draw, rep = true) {
+  const c = mkCanvas(w, h); draw(c2d(c), w, h);
+  const t = new T3.CanvasTexture(c); if (rep) t.wrapS = t.wrapT = T3.RepeatWrapping;
+  t.anisotropy = Math.min(8, R3.renderer.capabilities.getMaxAnisotropy()); return t;
+}
+function speckle(g, w, h, n, a) { for (let i = 0; i < n; i++) { g.fillStyle = Math.random() < 0.5 ? `rgba(0,0,0,${a * Math.random()})` : `rgba(255,255,255,${a * Math.random()})`; const s = 1 + Math.random() * 2.2; g.fillRect(Math.random() * w, Math.random() * h, s, s); } }
+function makeTextures() {
+  TEX.asph = mkTex(256, 256, (g, w, h) => { g.fillStyle = '#5b5f66'; g.fillRect(0, 0, w, h); speckle(g, w, h, 6000, 0.16); for (let i = 0; i < 7; i++) { g.fillStyle = `rgba(0,0,0,${0.03 + Math.random() * 0.05})`; g.beginPath(); g.ellipse(40 + Math.random() * 176, 40 + Math.random() * 176, 14 + Math.random() * 30, 8 + Math.random() * 22, Math.random() * 3, 0, 7); g.fill(); } });
+  TEX.pave = mkTex(128, 128, (g, w, h) => { g.fillStyle = '#cdc5b7'; g.fillRect(0, 0, w, h); speckle(g, w, h, 900, 0.1); g.strokeStyle = 'rgba(120,110,96,.55)'; g.lineWidth = 2; for (let r = 0; r < 4; r++) { g.beginPath(); g.moveTo(0, r * 32); g.lineTo(w, r * 32); g.stroke(); for (let k = 0; k < 3; k++) { const x = (k * 64 + (r % 2) * 32) % w; g.beginPath(); g.moveTo(x, r * 32); g.lineTo(x, r * 32 + 32); g.stroke(); } } });
+  TEX.ground = mkTex(256, 256, (g, w, h) => { g.fillStyle = '#8fa47c'; g.fillRect(0, 0, w, h); for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '60,80,40' : '170,170,120'},${0.05 + Math.random() * 0.08})`; g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, 10 + Math.random() * 40, 8 + Math.random() * 30, Math.random() * 3, 0, 7); g.fill(); } speckle(g, w, h, 4000, 0.12); });
+  TEX.win = mkTex(64, 64, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); const gr = g.createLinearGradient(0, 12, 0, 46); gr.addColorStop(0, '#7f93a6'); gr.addColorStop(1, '#3a4a5a'); g.fillStyle = gr; g.fillRect(8, 12, 48, 34); g.fillStyle = '#d9d9d9'; g.fillRect(31, 12, 2, 34); g.fillStyle = '#c9c9c9'; g.fillRect(6, 46, 52, 3); });
+  TEX.apt = mkTex(64, 64, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); const gr = g.createLinearGradient(0, 14, 0, 44); gr.addColorStop(0, '#8fa3b5'); gr.addColorStop(1, '#4c5d6e'); g.fillStyle = gr; g.fillRect(5, 14, 54, 30); g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(5, 34, 54, 3); g.fillRect(31, 14, 2, 20); g.fillStyle = '#e2e2e2'; g.fillRect(0, 46, 64, 5); });
+  TEX.arrow = mkTex(64, 64, (g) => { g.fillStyle = '#0b0d0c'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#2fe06c'; g.beginPath(); g.moveTo(10, 32); g.lineTo(30, 14); g.lineTo(30, 25); g.lineTo(52, 25); g.lineTo(52, 39); g.lineTo(30, 39); g.lineTo(30, 50); g.closePath(); g.fill(); }, false);
+  const ped = (col, walk) => mkTex(64, 64, (g) => { g.fillStyle = '#0b0c0d'; g.fillRect(0, 0, 64, 64); g.fillStyle = col; g.beginPath(); g.arc(32, 13, 6, 0, 7); g.fill(); g.lineWidth = 7; g.strokeStyle = col; g.lineCap = 'round'; g.beginPath(); g.moveTo(32, 22); g.lineTo(32, 40); g.stroke(); g.beginPath(); if (walk) { g.moveTo(32, 40); g.lineTo(22, 56); g.moveTo(32, 40); g.lineTo(42, 55); g.moveTo(32, 26); g.lineTo(22, 36); g.moveTo(32, 26); g.lineTo(42, 34); } else { g.moveTo(29, 40); g.lineTo(28, 57); g.moveTo(35, 40); g.lineTo(36, 57); g.moveTo(28, 25); g.lineTo(24, 40); g.moveTo(36, 25); g.lineTo(40, 40); } g.stroke(); }, false);
+  TEX.pedR = ped('#ff3b30', false); TEX.pedG = ped('#2fe06c', true);
+}
+function textTex(text, o = {}) {
+  const key = [text, o.bg, o.fg, o.size, o.border, o.font].join('|');
+  if (TXT.has(key)) return TXT.get(key);
+  const fs = o.size || 64, font = o.font || `900 ${fs}px "Noto Sans KR","Apple SD Gothic Neo",sans-serif`;
+  const c = mkCanvas(8, 8), g = c2d(c); g.font = font;
+  const tw = Math.ceil(g.measureText(text).width), pad = o.pad ?? Math.round(fs * 0.45);
+  c.width = Math.min(2048, tw + pad * 2); c.height = Math.round(fs * (o.hMul || 1.45));
+  g.font = font;
+  if (o.bg) { g.fillStyle = o.bg; g.fillRect(0, 0, c.width, c.height); }
+  if (o.border) { g.strokeStyle = o.border; g.lineWidth = Math.max(3, fs * 0.07); g.strokeRect(g.lineWidth / 2, g.lineWidth / 2, c.width - g.lineWidth, c.height - g.lineWidth); }
+  g.fillStyle = o.fg || '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, c.width / 2, c.height / 2 + fs * 0.05);
+  const t = new T3.CanvasTexture(c); t.anisotropy = 4;
+  const r = {tex: t, aspect: c.width / c.height, mat: new T3.MeshBasicMaterial({map: t, transparent: !o.bg, depthWrite: !!o.bg, toneMapped: false})};
+  TXT.set(key, r); return r;
+}
+function drawArrow(g, k, cx, cy, s) {
+  g.save(); g.translate(cx, cy); g.scale(s / 100, s / 100); g.lineWidth = 14; g.strokeStyle = g.fillStyle; g.lineJoin = 'miter'; g.lineCap = 'butt';
+  const tri = (a, b, c) => { g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.lineTo(...c); g.closePath(); g.fill(); };
+  g.beginPath();
+  if (k === 'S') { g.moveTo(0, 46); g.lineTo(0, -16); g.stroke(); tri([0, -50], [-24, -12], [24, -12]); }
+  else if (k === 'L') { g.moveTo(14, 46); g.lineTo(14, -6); g.lineTo(-14, -6); g.stroke(); tri([-48, -6], [-12, -30], [-12, 18]); }
+  else if (k === 'R') { g.moveTo(-14, 46); g.lineTo(-14, -6); g.lineTo(14, -6); g.stroke(); tri([48, -6], [12, -30], [12, 18]); }
+  else { g.moveTo(18, 46); g.lineTo(18, -14); g.arc(-4, -14, 22, 0, Math.PI, true); g.lineTo(-26, 10); g.stroke(); tri([-26, 42], [-46, 8], [-6, 8]); }
+  g.restore();
+}
+function gantryTex(J) {
+  const key = 'G|' + J.k + J.to.join('|'); if (TXT.has(key)) return TXT.get(key);
+  const c = mkCanvas(512, 160), g = c2d(c);
+  g.fillStyle = '#0f6a3b'; g.fillRect(0, 0, 512, 160); g.strokeStyle = '#fff'; g.lineWidth = 5; g.strokeRect(7, 7, 498, 146);
+  const panels = J.k === 'R' ? [['S', J.to[1]], ['R', J.to[0]]] : [[J.k, J.to[0]], ['S', J.to[1]]];
+  panels.forEach(([k, t], i) => {
+    const x0 = i * 256; g.fillStyle = '#fff'; drawArrow(g, k, x0 + 56, 82, 88);
+    let fs = 46; const ff = () => `900 ${fs}px "Noto Sans KR",sans-serif`; g.font = ff(); while (g.measureText(t).width > 150 && fs > 22) { fs -= 2; g.font = ff(); }
+    g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(t, x0 + 104, 84);
+  });
+  g.fillStyle = '#fff'; g.fillRect(255, 22, 3, 116);
+  const t = new T3.CanvasTexture(c); t.anisotropy = 4;
+  const r = {tex: t, aspect: 512 / 160, mat: new T3.MeshBasicMaterial({map: t})}; TXT.set(key, r); return r;
+}
+function circleSignTex(kind, txt) {
+  const key = 'C|' + kind + txt; if (TXT.has(key)) return TXT.get(key);
+  const tall = kind === 'U', c = mkCanvas(128, tall ? 200 : 128), g = c2d(c);
+  if (kind === 'speed') {
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fill(); g.strokeStyle = '#d0021b'; g.lineWidth = 13; g.beginPath(); g.arc(64, 64, 52, 0, 7); g.stroke();
+    g.fillStyle = '#111'; g.font = '900 54px "Noto Sans KR",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 64, 68);
   } else {
-    ctx.fillStyle = '#1b2530'; ctx.fillRect(len * 0.08, -wid / 2 + 0.18, len * 0.2, wid - 0.36); ctx.fillRect(-len * 0.4, -wid / 2 + 0.22, len * 0.13, wid - 0.44);
-    ctx.fillStyle = opts.roof || 'rgba(255,255,255,.18)'; ctx.fillRect(-len * 0.27, -wid / 2 + 0.25, len * 0.35, wid - 0.5);
+    g.fillStyle = '#1a56b8'; g.beginPath(); g.arc(64, 62, 58, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.arc(64, 62, 54, 0, 7); g.stroke();
+    g.fillStyle = '#fff'; drawArrow(g, 'U', 66, 64, 78);
+    g.fillStyle = '#fff'; g.fillRect(6, 130, 116, 64); g.strokeStyle = '#111'; g.lineWidth = 3; g.strokeRect(7.5, 131.5, 113, 61);
+    g.fillStyle = '#111'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const lines = txt.split('·'); g.font = `900 ${lines.length > 1 ? 21 : 26}px "Noto Sans KR",sans-serif`;
+    lines.forEach((l, i) => g.fillText(l, 64, 162 + (i - (lines.length - 1) / 2) * 25));
   }
-  if (opts.amb) {
-    ctx.fillStyle = '#e23'; ctx.fillRect(-len / 2, -0.18, len, 0.36);
-    const f = Math.floor(G.t * 6) % 2; ctx.fillStyle = f ? '#ff2a2a' : '#2a6bff'; ctx.fillRect(-0.3, -wid / 2 + 0.2, 0.6, wid / 2 - 0.2); ctx.fillStyle = f ? '#2a6bff' : '#ff2a2a'; ctx.fillRect(-0.3, 0, 0.6, wid / 2 - 0.2);
-  }
-  if (opts.sign) { ctx.fillStyle = '#ffcc00'; ctx.fillRect(-0.55, -0.7, 0.7, 1.4); ctx.fillStyle = '#c00'; ctx.fillRect(-0.45, -0.12, 0.5, 0.24); }
-  if (opts.brake) { ctx.fillStyle = '#ff2020'; ctx.fillRect(-len / 2 - 0.05, -wid / 2 + 0.1, 0.18, 0.45); ctx.fillRect(-len / 2 - 0.05, wid / 2 - 0.55, 0.18, 0.45); }
-  if (opts.blink && Math.floor(G.t * 3) % 2 === 0) {
-    ctx.fillStyle = '#ffa31a'; const r = opts.blink > 0 ? 1 : -1, yy = r > 0 ? wid / 2 - 0.3 : -wid / 2 + 0.3;
-    ctx.beginPath(); ctx.arc(len / 2 - 0.25, yy, 0.42, 0, 7); ctx.arc(-len / 2 + 0.25, yy, 0.42, 0, 7); ctx.fill();
-  }
-  ctx.restore();
+  const t = new T3.CanvasTexture(c); t.anisotropy = 4;
+  const r = {tex: t, aspect: c.width / c.height, mat: new T3.MeshBasicMaterial({map: t, transparent: true, alphaTest: 0.5})}; TXT.set(key, r); return r;
 }
 
+/* ---------------------------------------------------------------- materials & prototypes */
+function bodyMat(col) {
+  if (!BODY.has(col)) BODY.set(col, new T3.MeshPhongMaterial({color: col, shininess: 70, specular: 0x555555}));
+  return BODY.get(col);
+}
+function makeMaterials() {
+  const L = o => new T3.MeshLambertMaterial(o), B = o => new T3.MeshBasicMaterial(o);
+  const off = f => ({polygonOffset: true, polygonOffsetFactor: f, polygonOffsetUnits: f * 2});
+  Object.assign(MAT, {
+    ground: L({map: TEX.ground}), side: L({map: TEX.pave, ...off(-1)}), asph: L({map: TEX.asph, ...off(-2)}),
+    white: L({color: 0xf3f3ee, ...off(-4)}), yel: L({color: 0xffc21a, ...off(-4)}), guide: B({color: 0x2fcf74, ...off(-5)}),
+    fin: B({color: 0xffcc00, transparent: true, opacity: 0.3, depthWrite: false, ...off(-5)}), finL: B({color: 0xffcc00, ...off(-6)}),
+    curb: L({color: 0xd2d0c9}), medTop: L({color: 0x6e8d52}), medSide: L({color: 0xbab7af}), conc: L({color: 0xbdbab2}), concD: L({color: 0x96938b}),
+    water: new T3.MeshPhongMaterial({color: 0x3f7ea8, shininess: 90, specular: 0xa8c6dc}),
+    wall: L({map: TEX.win, vertexColors: true}), apt: L({map: TEX.apt, vertexColors: true}), roof: L({vertexColors: true}), vc: L({vertexColors: true}),
+    pole: L({color: 0x6d727a}), dark: L({color: 0x1d1f23}), black: B({color: 0x050505}),
+    glass: new T3.MeshPhongMaterial({color: 0x1c2733, shininess: 100, specular: 0x7c8e9e}),
+    glassB: new T3.MeshPhongMaterial({color: 0x3d5a70, shininess: 100, specular: 0x9ab0c0}),
+    lamp: B({color: 0xfff3d2}), tailOff: L({color: 0x641212}), tailOn: B({color: 0xff2a1a}), blink: B({color: 0xffa31a}),
+    red: L({color: 0xd42a2a}), sign: L({color: 0xffcc00}), barR: B({color: 0xff2020}), barB: B({color: 0x2a6bff}), barOff: L({color: 0x3c3c3c}),
+    Ron: B({color: 0xff3b30}), Roff: B({color: 0x3a1714}), Yon: B({color: 0xffc400}), Yoff: B({color: 0x3a3010}),
+    Gon: B({color: 0x2fe06c}), Goff: B({color: 0x113a22}), Aon: B({map: TEX.arrow}), Aoff: B({map: TEX.arrow, color: 0x2c2c2c}),
+    pRon: B({map: TEX.pedR}), pRoff: B({map: TEX.pedR, color: 0x2a2a2a}), pGon: B({map: TEX.pedG}), pGoff: B({map: TEX.pedG, color: 0x2a2a2a}),
+    skin: L({color: 0xe5c09b}), pants: L({color: 0x2b3240}), hair: L({color: 0x221912}),
+    interior: L({color: 0x26292e}), interior2: L({color: 0x3b3f47}), trainBody: L({color: 0xe9ecef}), trainBand: L({color: 0xe6762b}),
+  });
+}
+function makeGeoms() {
+  GEO.box = new T3.BoxGeometry(1, 1, 1); GEO.cyl = new T3.CylinderGeometry(1, 1, 1, 12); GEO.plane = new T3.PlaneGeometry(1, 1);
+  GEO.lamp = new T3.CircleGeometry(0.17, 16); GEO.torus = new T3.TorusGeometry(0.185, 0.024, 8, 28);
+  GEO.torso = new T3.BoxGeometry(0.28, 0.6, 0.42); GEO.leg = new T3.BoxGeometry(0.15, 0.82, 0.15).translate(0, -0.41, 0);
+  GEO.head = new T3.SphereGeometry(0.125, 10, 8); GEO.hair = new T3.SphereGeometry(0.132, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+  // instanced props
+  const tree = new GB(); const trunk = rgb('#6b4a2e'), leaf = rgb('#4f8a3f');
+  putCyl(tree, 0, 0, 1.3, 0.15, 2.6, trunk);
+  const ico = new T3.IcosahedronGeometry(1, 1);
+  _m4.compose(_p.set(0, 3.9, 0), _q.identity(), _s.set(1.75, 1.95, 1.75)); addGeom(tree, ico, _m4, leaf);
+  _m4.compose(_p.set(0.5, 4.9, 0.2), _q.identity(), _s.set(1.0, 1.0, 1.0)); addGeom(tree, ico, _m4, leaf);
+  GEO.tree = tree.geo();
+  const lamp = new GB(), gray = rgb('#7a7f87');
+  putCyl(lamp, 0, 0, 4.2, 0.09, 8.4, gray); putBox(lamp, 1.15, 0, 8.3, 0, 2.3, 0.12, 0.12, gray); putBox(lamp, 2.25, 0, 8.22, 0, 0.75, 0.14, 0.34, rgb('#f4f1e6'));
+  GEO.street = lamp.geo();
+  const sh = new GB(); _m4.compose(_p.set(0, 0.35, 0), _q.identity(), _s.set(0.75, 0.5, 0.75)); addGeom(sh, new T3.IcosahedronGeometry(1, 0), _m4, rgb('#4d7a37')); GEO.shrub = sh.geo();
+  for (const t of ['sedan', 'suv', 'bus', 'amb', 'player']) CARP[t] = carProto(t);
+}
+function carProto(type) {
+  const P = {}; ['body', 'glass', 'dark', 'lamp', 'tail', 'bl', 'br', 'extra', 'bar1', 'bar2'].forEach(k => P[k] = new GB());
+  const M = new T3.Matrix4();
+  const ext = (gb, pts, w) => { const g = new T3.ExtrudeGeometry(new T3.Shape(pts.map(([a, b]) => new T3.Vector2(a, b))), {depth: w, bevelEnabled: false}); g.translate(0, 0, -w / 2); addGeom(gb, g, M.identity()); g.dispose(); };
+  const box = (gb, x, y, z, sx, sy, sz) => { M.compose(_p.set(x, y, z), _q.identity(), _s.set(sx, sy, sz)); addGeom(gb, GEO.box, M); };
+  const wheels = (xs, zs, r, w) => { for (const x of xs) for (const z of zs) { M.compose(_p.set(x, r, z), _q.setFromAxisAngle(XAX, Math.PI / 2), _s.set(r, w, r)); addGeom(P.dark, GEO.cyl, M); } };
+  const lights = (fx, fy, rx, ry, w) => {
+    box(P.lamp, fx, fy, -w, 0.12, 0.1, 0.34); box(P.lamp, fx, fy, w, 0.12, 0.1, 0.34);
+    box(P.tail, rx, ry, -w, 0.06, 0.12, 0.36); box(P.tail, rx, ry, w, 0.06, 0.12, 0.36);
+  };
+  const blinks = (fx, fy, rx, ry, z) => { for (const [gb, s] of [[P.bl, -1], [P.br, 1]]) { box(gb, fx, fy, s * z, 0.14, 0.08, 0.12); box(gb, rx, ry, s * z, 0.08, 0.08, 0.12); } };
+  if (type === 'sedan' || type === 'player') {
+    ext(P.body, [[-2.25, 0.3], [2.25, 0.3], [2.28, 0.58], [2.05, 0.78], [0.9, 0.86], [-1.7, 0.9], [-2.25, 0.82]], 1.8);
+    ext(P.glass, [[-1.6, 0.86], [0.9, 0.86], [0.2, 1.36], [-1.25, 1.38]], 1.62);
+    ext(P.body, [[-1.28, 1.35], [0.24, 1.33], [0.18, 1.41], [-1.22, 1.43]], 1.66);
+    box(P.body, -0.42, 1.1, -0.79, 0.12, 0.52, 0.06); box(P.body, -0.42, 1.1, 0.79, 0.12, 0.52, 0.06);
+    wheels([1.42, -1.38], [-0.8, 0.8], 0.32, 0.24);
+    box(P.dark, 2.25, 0.38, 0, 0.1, 0.16, 1.72); box(P.dark, -2.25, 0.4, 0, 0.1, 0.18, 1.72);
+    lights(2.2, 0.64, -2.24, 0.7, 0.6); blinks(2.16, 0.6, -2.22, 0.62, 0.84);
+    box(P.body, 0.78, 0.96, -0.98, 0.14, 0.11, 0.24); box(P.body, 0.78, 0.96, 0.98, 0.14, 0.11, 0.24);
+    if (type === 'player') { box(P.extra, -0.5, 1.56, 0, 0.36, 0.26, 1.05); box(P.dark, -0.5, 1.45, 0, 0.3, 0.05, 0.6); }
+  } else if (type === 'suv') {
+    ext(P.body, [[-2.25, 0.36], [2.25, 0.36], [2.28, 0.72], [2.02, 0.98], [0.95, 1.04], [-2.2, 1.08], [-2.27, 0.98]], 1.86);
+    ext(P.glass, [[-2.05, 1.04], [0.97, 1.04], [0.38, 1.6], [-1.98, 1.62]], 1.7);
+    ext(P.body, [[-2.03, 1.6], [0.4, 1.58], [0.36, 1.66], [-2.0, 1.68]], 1.74);
+    box(P.body, -0.55, 1.33, 0, 0.12, 0.58, 1.72);
+    wheels([1.42, -1.42], [-0.82, 0.82], 0.36, 0.26);
+    box(P.dark, 2.25, 0.46, 0, 0.12, 0.2, 1.78); box(P.dark, -2.25, 0.46, 0, 0.12, 0.2, 1.78);
+    lights(2.2, 0.8, -2.25, 0.88, 0.62); blinks(2.16, 0.74, -2.24, 0.78, 0.86);
+    box(P.body, 0.78, 1.12, -1.0, 0.14, 0.12, 0.24); box(P.body, 0.78, 1.12, 1.0, 0.14, 0.12, 0.24);
+  } else if (type === 'bus') {
+    box(P.body, 0, 1.78, 0, 10.5, 2.86, 2.45);
+    box(P.glass, -0.25, 2.15, 0, 9.5, 1.05, 2.47); box(P.glass, 5.23, 2.0, 0, 0.06, 1.55, 2.2); box(P.glass, -5.23, 2.35, 0, 0.06, 0.85, 2.0);
+    box(P.extra, 5.25, 2.98, 0, 0.05, 0.3, 1.8);
+    wheels([3.5, -3.3], [-1.02, 1.02], 0.5, 0.3);
+    box(P.dark, 5.25, 0.5, 0, 0.1, 0.3, 2.4); box(P.dark, -5.25, 0.5, 0, 0.1, 0.3, 2.4);
+    lights(5.22, 0.8, -5.27, 1.0, 0.9); blinks(5.2, 0.72, -5.26, 1.25, 1.12);
+  } else if (type === 'amb') {
+    ext(P.body, [[-2.25, 0.32], [2.25, 0.32], [2.28, 0.78], [1.78, 1.08], [1.28, 2.18], [-2.25, 2.22]], 1.9);
+    ext(P.glass, [[1.0, 1.06], [1.82, 1.06], [1.32, 1.98], [1.0, 1.98]], 1.92);
+    box(P.extra, 0, 1.0, 0, 4.56, 0.2, 1.93); box(P.extra, -2.26, 1.6, 0, 0.04, 0.5, 0.18); box(P.extra, -2.26, 1.6, 0, 0.04, 0.18, 0.5);
+    box(P.dark, 0.6, 2.27, 0, 0.38, 0.1, 1.24); box(P.bar1, 0.6, 2.38, -0.32, 0.32, 0.16, 0.52); box(P.bar2, 0.6, 2.38, 0.32, 0.32, 0.16, 0.52);
+    wheels([1.45, -1.4], [-0.84, 0.84], 0.34, 0.26);
+    box(P.dark, 2.26, 0.42, 0, 0.1, 0.18, 1.82); box(P.dark, -2.26, 0.42, 0, 0.1, 0.18, 1.82);
+    lights(2.22, 0.66, -2.26, 0.85, 0.62); blinks(2.2, 0.6, -2.27, 1.1, 0.86);
+  }
+  const out = {}; for (const k in P) out[k] = P[k].n ? P[k].geo() : null;
+  return out;
+}
+function makeCar(type, col) {
+  const P = CARP[type], g = new T3.Group(); g.rotation.order = 'YZX';
+  const add = (geo, mat, cast) => { if (!geo) return null; const m = new T3.Mesh(geo, mat); m.castShadow = !!cast; g.add(m); return m; };
+  add(P.body, bodyMat(col), true); add(P.glass, MAT.glass); add(P.dark, MAT.dark, true); add(P.lamp, MAT.lamp);
+  const tail = add(P.tail, MAT.tailOff), bl = add(P.bl, MAT.blink), br = add(P.br, MAT.blink);
+  bl.visible = br.visible = false;
+  add(P.extra, type === 'amb' ? MAT.red : type === 'player' ? MAT.sign : MAT.lamp);
+  const bar1 = add(P.bar1, MAT.barR), bar2 = add(P.bar2, MAT.barB);
+  if (type === 'player') {
+    const t = textTex('연습', {fg: '#c4161c', size: 64});
+    for (const sx of [1, -1]) { const m = new T3.Mesh(GEO.plane, t.mat); m.scale.set(0.62, 0.62 / t.aspect, 1); m.position.set(-0.5 + sx * 0.185, 1.56, 0); m.rotation.y = sx * Math.PI / 2; g.add(m); }
+  }
+  g.userData = {type, tail, bl, br, bar1, bar2, tailOn: false};
+  return g;
+}
+function makePed() {
+  const g = new T3.Group();
+  const torso = new T3.Mesh(GEO.torso, MAT.pants); torso.position.y = 1.12; torso.castShadow = true;
+  const head = new T3.Mesh(GEO.head, MAT.skin); head.position.y = 1.56;
+  const hair = new T3.Mesh(GEO.hair, MAT.hair); hair.position.y = 1.585;
+  const legL = new T3.Mesh(GEO.leg, MAT.pants); legL.position.set(0, 0.84, -0.1);
+  const legR = new T3.Mesh(GEO.leg, MAT.pants); legR.position.set(0, 0.84, 0.1);
+  g.add(torso, head, hair, legL, legR); g.userData = {torso, legL, legR};
+  return g;
+}
+function buildCockpit(car) {
+  const ck = new T3.Group();
+  const bx = (mat, x, y, z, sx, sy, sz, rz = 0) => { const m = new T3.Mesh(GEO.box, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.z = rz; ck.add(m); return m; };
+  bx(MAT.interior, 0.92, 0.82, 0, 0.66, 0.17, 1.74);
+  bx(MAT.interior2, 0.66, 0.93, -0.38, 0.2, 0.08, 0.44);
+  bx(MAT.interior, 0.63, 1.15, 0.79, 0.07, 0.86, 0.08, 0.99); bx(MAT.interior, 0.63, 1.15, -0.79, 0.07, 0.86, 0.08, 0.99);
+  bx(MAT.interior2, 0.22, 1.41, 0, 0.16, 0.06, 1.64);
+  bx(MAT.interior2, -0.2, 0.9, -0.88, 1.6, 0.1, 0.06); bx(MAT.interior2, -0.2, 0.9, 0.88, 1.6, 0.1, 0.06);
+  bx(MAT.interior2, 0.36, 0.84, 0, 0.3, 0.2, 0.28);
+  bx(MAT.interior, -0.3, 0.42, 0, 2.1, 0.06, 1.74); bx(MAT.interior, 0.95, 0.56, 0, 0.32, 0.34, 1.72);
+  bx(MAT.interior2, -0.25, 0.66, -0.86, 1.8, 0.48, 0.05); bx(MAT.interior2, -0.25, 0.66, 0.86, 1.8, 0.48, 0.05);
+  bx(MAT.interior2, 0.1, 0.6, 0, 0.9, 0.28, 0.22);
+  const tilt = new T3.Group(); tilt.position.set(0.4, 0.96, -0.38); tilt.rotation.z = -0.5; ck.add(tilt);
+  const spin = new T3.Group(); tilt.add(spin);
+  const rim = new T3.Mesh(GEO.torus, MAT.dark); rim.rotation.y = Math.PI / 2; spin.add(rim);
+  const s1 = new T3.Mesh(GEO.box, MAT.interior2); s1.scale.set(0.02, 0.035, 0.34); spin.add(s1);
+  const s2 = new T3.Mesh(GEO.box, MAT.interior2); s2.scale.set(0.02, 0.17, 0.04); s2.position.y = -0.09; spin.add(s2);
+  const hub = new T3.Mesh(GEO.box, MAT.interior2); hub.scale.set(0.04, 0.09, 0.12); spin.add(hub);
+  ck.traverse(o => o.layers.set(1));
+  car.add(ck); car.userData.wheel = spin;
+}
+
+/* ---------------------------------------------------------------- renderer */
+function init3D() {
+  const renderer = new T3.WebGLRenderer({canvas: $('gl'), antialias: true, powerPreference: 'high-performance'});
+  renderer.shadowMap.type = T3.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
+  const scene = new T3.Scene(), hor = 0xd5e3ee;
+  scene.background = new T3.Color(hor); scene.fog = new T3.Fog(hor, 150, 560);
+  const cam = new T3.PerspectiveCamera(60, 1, 0.1, 1500);
+  const hemi = new T3.HemisphereLight(0xeaf2ff, 0x8a8472, 0.66);
+  const sun = new T3.DirectionalLight(0xfff4e2, 0.82);
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, {left: -75, right: 75, top: 75, bottom: -75, near: 5, far: 420});
+  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
+  scene.add(hemi, sun, sun.target);
+  const sg = new T3.SphereGeometry(1300, 24, 12), cols = [], top = new T3.Color(0x5f9ad6), hc = new T3.Color(hor), tmp = new T3.Color();
+  for (let i = 0; i < sg.attributes.position.count; i++) { const y = sg.attributes.position.getY(i) / 1300; tmp.copy(hc).lerp(top, Math.pow(Math.max(0, y), 0.55)); cols.push(tmp.r, tmp.g, tmp.b); }
+  sg.setAttribute('color', new T3.Float32BufferAttribute(cols, 3));
+  const sky = new T3.Mesh(sg, new T3.MeshBasicMaterial({vertexColors: true, side: T3.BackSide, fog: false, depthWrite: false}));
+  sky.renderOrder = -1; scene.add(sky);
+  const ocam = new T3.OrthographicCamera(0, 1, 1, 0, -10, 10), oscene = new T3.Scene();
+  Object.assign(R3, {renderer, scene, cam, hemi, sun, sky, ocam, oscene, frame: 0});
+  makeTextures(); makeMaterials(); makeGeoms();
+  R3.mir = {L: mkMirror(20, 1.6), R: mkMirror(24, 1.6), C: mkMirror(12, 3.6)};
+  PLY = makeCar('player', '#f4f4f0'); scene.add(PLY); buildCockpit(PLY);
+  R3.pool = {map: new Map(), free: {}}; R3.peds = {map: new Map(), free: []};
+  applyGfx();
+}
+function mkMirror(fov, aspect) {
+  const rt = new T3.WebGLRenderTarget(256, 160);
+  rt.texture.repeat.set(-1, 1); rt.texture.offset.set(1, 0);
+  const cam = new T3.PerspectiveCamera(fov, aspect, 0.3, 320);
+  const quad = new T3.Mesh(GEO.plane || new T3.PlaneGeometry(1, 1), new T3.MeshBasicMaterial({map: rt.texture, depthTest: false, depthWrite: false}));
+  quad.visible = false; R3.oscene.add(quad);
+  return {rt, cam, quad, rect: null, ready: false};
+}
+function applyGfx() {
+  if (!R3.renderer) return;
+  const hi = OPT.gfx === 'high', r = R3.renderer;
+  r.setPixelRatio(Math.min(devicePixelRatio || 1, hi ? 2 : 1.3));
+  if (r.shadowMap.enabled !== hi) { r.shadowMap.enabled = hi; R3.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); }
+  R3.sun.castShadow = hi;
+  for (const k in R3.mir) { const m = R3.mir[k], w = k === 'C' ? (hi ? 512 : 300) : (hi ? 360 : 220); m.rt.setSize(w, Math.round(w / m.cam.aspect)); m.ready = false; }
+  resize();
+}
+
+/* ---------------------------------------------------------------- world */
+function lmKind(n) {
+  if (/버스정류장/.test(n)) return 'bus';
+  if (/역$/.test(n)) return 'station';
+  if (/주유소/.test(n)) return 'gas';
+  if (/(학교|교육청|진흥원|체육센터)/.test(n)) return 'school';
+  if (/(공원|정원)$/.test(n)) return 'park';
+  if (/(사거리|고가|동|교)$/.test(n)) return 'area';
+  if (/(아파트|자이|스위첸|어울림|아이원|실크밸리|모아엘가|우미린|굿모닝힐|그랑블|리치타운빌|힐스테이트|센트럴|단지|파크)/.test(n)) return 'apt';
+  return 'shop';
+}
+const SHOP_WORDS = ['편의점', '약국', '카페', '부동산', '치킨', '미용실', '정형외과', '수학학원', '영어학원', '베이커리', '안경', '분식', '세탁소', '태권도', '피아노', '꽃집', '내과', '치과', '마트', '김밥', '국밥', '안과'];
+const SIGN_COLS = [['#1f5fbf', '#fff'], ['#c62828', '#fff'], ['#2e7d32', '#fff'], ['#ef6c00', '#fff'], ['#fafafa', '#1a237e'], ['#263238', '#ffd54f'], ['#6a1b9a', '#fff'], ['#00838f', '#fff']];
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+function setWorld(C) {
+  if (G.W) { R3.scene.remove(G.W.root); G.W.root.traverse(o => { if (o.geometry && !o.userData.shared) o.geometry.dispose(); }); }
+  for (const [c, o] of R3.pool.map) releaseCar(c, o);
+  for (const [q, o] of R3.peds.map) { R3.scene.remove(o); R3.peds.free.push(o); R3.peds.map.delete(q); }
+  G.W = buildWorld(C); R3.scene.add(G.W.root);
+  R3.renderer.shadowMap.needsUpdate = true;
+}
+
+function buildWorld(C) {
+  const root = new T3.Group(), W = {root, labels: [], signals: [], pedSigs: [], train: null};
+  const B = {}; ['ground', 'side', 'asph', 'white', 'yel', 'guide', 'fin', 'finL', 'curb', 'medTop', 'medSide', 'conc', 'concD', 'water', 'wall', 'apt', 'roof', 'pole', 'dark', 'vc', 'glass', 'glassB', 'red'].forEach(k => B[k] = new GB());
+  const F = courseF(C);
+  const samples = [], asphS = [];
+  const addS = (arr, x, y, h, half, L, R) => arr.push({x, y, c: Math.cos(h), s: Math.sin(h), half, L, R});
+  const inArr = (arr, x, y, m) => { for (const q of arr) { const dx = x - q.x, dy = y - q.y, al = dx * q.c + dy * q.s; if (Math.abs(al) > q.half + m) continue; const lat = dx * q.s - dy * q.c; if (lat > -q.L - m && lat < q.R + m) return true; } return false; };
+  const inside = (x, y, m = 0) => inArr(samples, x, y, m), onAsph = (x, y, m = 0) => inArr(asphS, x, y, m);
+  for (const b of C.bridges) { const m = posAt(C, b.s); b.x = m.x; b.y = m.y; b.h = m.h; }
+  const canalW = (x, y) => { let best = 1e9; for (const b of C.bridges) best = Math.min(best, Math.abs((x - b.x) * Math.cos(b.h) + (y - b.y) * Math.sin(b.h))); return best; };
+  const wet = (x, y, m = 0) => C.bridges.length > 0 && canalW(x, y) < CANAL + m;
+
+  // ground (+ canal)
+  const [bx0, by0, bx1, by1] = C.bb, gcx = (bx0 + bx1) / 2, gcy = (by0 + by1) / 2, GR = Math.max(bx1 - bx0, by1 - by0) / 2 + 900;
+  if (C.bridges.length) {
+    const b = C.bridges[0], u = [-Math.sin(b.h), Math.cos(b.h)], v = [Math.cos(b.h), Math.sin(b.h)], G2 = GR + Math.hypot(gcx - b.x, gcy - b.y);
+    const P = (a, w, e = 0) => [b.x + u[0] * a + v[0] * w, b.y + u[1] * a + v[1] * w, e];
+    fillPoly(B.ground, [P(-G2, CANAL), P(G2, CANAL), P(G2, G2), P(-G2, G2)], UV_GROUND);
+    fillPoly(B.ground, [P(-G2, -G2), P(G2, -G2), P(G2, -CANAL), P(-G2, -CANAL)], UV_GROUND);
+    fillPoly(B.water, [P(-G2, -CANAL, -1.9), P(G2, -CANAL, -1.9), P(G2, CANAL, -1.9), P(-G2, CANAL, -1.9)], 0.05);
+    const bank = w => [P(-G2, w), P(G2, w)].map(p => ({x: p[0], y: p[1], lo: -2.6, hi: 0}));
+    wall(B.concD, bank(CANAL), false); wall(B.concD, bank(-CANAL), true);
+    for (const w of [CANAL + 1.2, -CANAL - 1.2]) stroke(B.pole, [P(-G2, w), P(G2, w)].map(p => ({x: p[0], y: p[1], e: 1.0})), 0.08, 0, null);
+    W.labels.push({x: b.x + u[0] * 42, y: b.y + u[1] * 42, z: 2, name: '경인아라뱃길', kind: 'water'}, {x: b.x - u[0] * 42, y: b.y - u[1] * 42, z: 2, name: '경인아라뱃길', kind: 'water'});
+  } else fillPoly(B.ground, [[gcx - GR, gcy - GR, 0], [gcx + GR, gcy - GR, 0], [gcx + GR, gcy + GR, 0], [gcx - GR, gcy + GR, 0]], UV_GROUND);
+
+  // road surfaces
+  for (const p of C.pieces) {
+    const L = p.med + p.opp * LW, R = p.n * LW, cv = !!p.R;
+    if (p.jct) {
+      if (p.jct.k === 'U') continue;
+      let l = L, r = R;
+      if (p.R) { if (p.sign > 0) l = Math.min(l, p.R - 0.4); else r = Math.min(r, p.R - 0.4); }
+      surfF(B.asph, F, sArr(C, p.s0, p.s1, true), -(l + 0.25), r + 0.25, Y_ASPH, UV_ASPH);
+      for (const q of sampleRange(C, p.s0, p.s1, 2)) { addS(samples, q.x, q.y, q.h, 1.6, l, r); addS(asphS, q.x, q.y, q.h, 1.6, l, r); }
+    } else {
+      const al = sArr(C, p.s0, p.s1, cv);
+      surfF(B.side, F, al, -(L + 3.8), -(L + 0.25), Y_SIDE, UV_PAVE);
+      surfF(B.side, F, al, R + 0.25, R + 3.8, Y_SIDE, UV_PAVE);
+      surfF(B.asph, F, al, -(L + 0.25), R + 0.25, Y_ASPH, UV_ASPH);
+      for (const q of sampleRange(C, p.s0, p.s1, 3)) { addS(samples, q.x, q.y, q.h, 2.1, L + 3.8, R + 3.8); addS(asphS, q.x, q.y, q.h, 2.1, L + 0.3, R + 0.3); }
+    }
+  }
+  for (const t of C.tees) {
+    const m = posAt(C, t.s), p = m.p, hh = t.side === 'R' ? m.h - Math.PI / 2 : m.h + Math.PI / 2;
+    const off = t.side === 'R' ? p.n * LW : -(p.med + p.opp * LW);
+    C.bands.push({x: m.x + Math.sin(m.h) * off, y: m.y - Math.cos(m.h) * off, h: hh, len: 70, l: 6.5, r: 6.5, side: true, mk: {nR: 1, nL: 1, med: 0, ranges: [[8, 70]]}, zc: [[1.0, 4.6]], tee: true});
+  }
+  for (const b of C.bands) {
+    const bf = bandF(b);
+    surfF(B.side, bf, [0, b.len], -(b.l + 3.8), -(b.l + 0.2), Y_SIDE, UV_PAVE);
+    surfF(B.side, bf, [0, b.len], b.r + 0.2, b.r + 3.8, Y_SIDE, UV_PAVE);
+    surfF(B.asph, bf, [0, b.len], -(b.l + 0.2), b.r + 0.2, Y_ASPH, UV_ASPH);
+    for (let q = 0; q <= b.len; q += 3) { const pt = bf(q, 0); addS(samples, pt.x, pt.y, b.h, 2.1, b.l + 3.8, b.r + 3.8); addS(asphS, pt.x, pt.y, b.h, 2.1, b.l + 0.3, b.r + 0.3); }
+    if (!b.mk) continue;
+    const m = b.mk, bl = (gb, a, e, o, dash) => lineF(gb, bf, [a, e], o, 0.15, Y_MARK, dash);
+    for (const [a, e] of m.ranges) {
+      if (e - a < 2) continue;
+      for (let k = 1; k < m.nR; k++) bl(B.white, a, e, k * LW, DASH);
+      for (let k = 1; k < m.nL; k++) bl(B.white, a, e, -m.med - k * LW, DASH);
+      bl(B.white, a, e, Math.min(b.r, m.nR * LW) - 0.15); bl(B.white, a, e, -Math.min(b.l, m.med + m.nL * LW) + 0.15);
+      if (m.nL) { if (m.med > 0.5) { bl(B.yel, a, e, 0.12); bl(B.yel, a, e, -m.med - 0.12); surfF(B.medTop, bf, [a, e], -m.med + 0.35, -0.35, Y_ASPH + 0.2, 0.5); wallF(B.medSide, bf, [a, e], -m.med + 0.35, Y_ASPH - 0.01, Y_ASPH + 0.2, false); wallF(B.medSide, bf, [a, e], -0.35, Y_ASPH - 0.01, Y_ASPH + 0.2, true); } else { bl(B.yel, a, e, 0.13); bl(B.yel, a, e, -0.13); } }
+      surfF(B.curb, bf, [a, e], b.r + 0.05, b.r + 0.3, CURB_H, 1); wallF(B.curb, bf, [a, e], b.r + 0.05, Y_ASPH - 0.01, CURB_H, false);
+      surfF(B.curb, bf, [a, e], -(b.l + 0.3), -(b.l + 0.05), CURB_H, 1); wallF(B.curb, bf, [a, e], -(b.l + 0.05), Y_ASPH - 0.01, CURB_H, true);
+    }
+    for (const [a, e] of b.zc || []) zebraF(B.white, bf, a, e, -b.l, b.r);
+  }
+
+  // course markings, medians, curbs
+  const noMark = []; for (const J of C.juncs) { noMark.push([J.stopS - 0.6, J.s0]); noMark.push([J.s1, J.s1 + (J.k === 'U' ? 0 : 5)]); }
+  const solidZ = C.solid.map(z => [z[0], z[1]]), shrubs = [];
+  const ln = (gb, a, b, d, cv, dash) => lineF(gb, F, sArr(C, a, b, cv), d, 0.15, Y_MARK, dash);
+  const jz = C.juncs.flatMap(J => [[J.stopS - 1.2, J.s0 + 0.01], [J.s1 - 0.01, J.s1 + 6]]);
+  for (const p of C.pieces) {
+    if (p.jct) continue;
+    const cv = !!p.R, L = p.med + p.opp * LW, R = p.n * LW;
+    for (const r of subtractIv([p.s0, p.s1], noMark)) {
+      const sol = intersectIv(r, solidZ), dash = subtractIv(r, solidZ);
+      for (let k = 1; k < p.n; k++) { dash.forEach(([a, b]) => ln(B.white, a, b, k * LW, cv, DASH)); sol.forEach(([a, b]) => ln(B.white, a, b, k * LW, cv)); }
+      ln(B.white, r[0], r[1], p.n * LW - 0.15, cv);
+      if (p.opp || p.med) {
+        if (p.med > 0.5) {
+          ln(B.yel, r[0], r[1], 0.12, cv); ln(B.yel, r[0], r[1], -p.med - 0.12, cv);
+          const al = sArr(C, r[0], r[1], cv);
+          surfF(B.medTop, F, al, -p.med + 0.35, -0.35, Y_ASPH + 0.2, 0.5);
+          wallF(B.medSide, F, al, -p.med + 0.35, Y_ASPH - 0.01, Y_ASPH + 0.2, false); wallF(B.medSide, F, al, -0.35, Y_ASPH - 0.01, Y_ASPH + 0.2, true);
+          for (let s = r[0] + 1.6; s < r[1] - 1; s += 2.7) { const q = posAt(C, s, -p.med / 2); shrubs.push({x: q.x, y: q.y, e: elevAt(C, s) + Y_ASPH + 0.2, sc: 0.8 + Math.random() * 0.5, yaw: Math.random() * 6}); }
+        } else { ln(B.yel, r[0], r[1], 0.13, cv); ln(B.yel, r[0], r[1], -0.13, cv); }
+        for (let k = 1; k < p.opp; k++) ln(B.white, r[0], r[1], -p.med - k * LW, cv, DASH);
+        ln(B.white, r[0], r[1], -p.med - p.opp * LW + 0.15, cv);
+      } else ln(B.white, r[0], r[1], 0.15, cv);
+    }
+    const exR = jz.concat(C.tees.filter(t => t.side === 'R').map(t => [t.s - 8.5, t.s + 8.5]));
+    const exL = jz.concat(C.tees.filter(t => t.side === 'L').map(t => [t.s - 8.5, t.s + 8.5]));
+    for (const [a, b] of subtractIv([p.s0, p.s1], exR)) { const al = sArr(C, a, b, cv); surfF(B.curb, F, al, R + 0.05, R + 0.3, CURB_H, 1); wallF(B.curb, F, al, R + 0.05, Y_ASPH - 0.01, CURB_H, false); }
+    for (const [a, b] of subtractIv([p.s0, p.s1], exL)) { const al = sArr(C, a, b, cv); surfF(B.curb, F, al, -(L + 0.3), -(L + 0.05), CURB_H, 1); wallF(B.curb, F, al, -(L + 0.05), Y_ASPH - 0.01, CURB_H, true); }
+  }
+  // crosswalks, stop lines, arrows, guide lines
+  for (const J of C.juncs) {
+    if (J.light || J.k !== 'S') { zebraF(B.white, F, J.s0 - 4.6, J.s0 - 1, -J.inL, J.inR); surfF(B.white, F, [J.stopS - 0.5, J.stopS], 0.25, J.inR, Y_MARK, 1); }
+    if (J.k !== 'U' && (J.light || J.cw)) zebraF(B.white, F, J.s1 + 1, J.s1 + 4.6, -J.outL, J.outR);
+    for (let i = 1; i <= J.inc.n; i++) {
+      const lst = J.arrows || J.entry || [], kind = J.k !== 'S' && lst.includes(i) ? J.k : 'S';
+      if (J.k === 'S' && J.entry && !J.entry.includes(i)) continue;
+      const fr = posAt(C, J.stopS - 12, laneC(i)), c = Math.cos(fr.h), sn = Math.sin(fr.h), e = elevAt(C, J.stopS - 12) + Y_MARK;
+      arrowShapes(kind).forEach(sh => fillPoly(B.white, sh.map(([f, r]) => [fr.x + c * f + sn * r, fr.y + sn * f - c * r, e]), 1));
+    }
+    if (J.entry && J.exit) {
+      const dIn = laneC(J.entry[J.entry.length - 1]), dOut = laneC(J.exit), pts = [];
+      for (let i = 0; i <= 30; i++) { const u = i / 30, sm = u * u * (3 - 2 * u), q = posAt(C, J.s0 + (J.s1 - J.s0) * u, dIn + (dOut - dIn) * sm); q.e = 0; pts.push(q); }
+      stroke(B.guide, pts, 0.22, Y_MARK + 0.002, [1.2, 1.0]);
+    }
+  }
+  // finish box
+  if (C.finish) {
+    const f = C.finish, d0 = (f.lane - 1) * LW + 0.3, d1 = f.lane * LW - 0.3, al = sArr(C, f.s - 21, f.s - 3, false);
+    surfF(B.fin, F, al, d0, d1, Y_FIN, 1);
+    lineF(B.finL, F, al, d0 + 0.12, 0.25, Y_FIN + 0.002); lineF(B.finL, F, al, d1 - 0.12, 0.25, Y_FIN + 0.002);
+    surfF(B.finL, F, [f.s - 21, f.s - 20.75], d0, d1, Y_FIN + 0.002, 1); surfF(B.finL, F, [f.s - 3.4, f.s - 3], d0, d1, Y_FIN + 0.002, 1);
+    const q = posAt(C, f.s - 12, laneC(f.lane)), t = textTex('종료', {fg: '#ffcc00', size: 96});
+    const m = new T3.Mesh(GEO.plane, t.mat); m.scale.set(2.6, 2.6 / t.aspect, 1); m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2, q.h - Math.PI / 2, 0); m.position.set(q.x, Y_FIN + 0.01, -q.y); m.renderOrder = 2; root.add(m);
+    W.labels.push({x: q.x, y: q.y, z: 2.2, name: '종료지점', kind: 'finish'});
+  }
+
+  // bridge structure
+  for (const b of C.bridges) {
+    const p = pieceAt(C, b.s), L = p.med + p.opp * LW, R = p.n * LW, cn0 = b.s - CANAL, cn1 = b.s + CANAL;
+    const al = []; for (let s = b.s - BR_RAMP; s <= b.s + BR_RAMP + 1e-6; s += 2) al.push(s);
+    const alL = al.filter(s => s < cn0).concat([cn0]), alM = [cn0].concat(al.filter(s => s > cn0 && s < cn1), [cn1]), alR = [cn1].concat(al.filter(s => s > cn1));
+    for (const [d, right] of [[R + 3.8, true], [-(L + 3.8), false]]) {
+      for (const seg of [alL, alR]) wall(B.conc, seg.map(s => { const q = posAt(C, s, d); return {x: q.x, y: q.y, lo: -0.05, hi: elevAt(C, s) + Y_SIDE}; }), right);
+      wall(B.conc, alM.map(s => { const q = posAt(C, s, d), e = elevAt(C, s); return {x: q.x, y: q.y, lo: e - 1.5, hi: e + Y_SIDE}; }), right);
+    }
+    const pa = al.filter(s => elevAt(C, s) > 0.5);
+    for (const [d0, d1] of [[R + 3.35, R + 3.8], [-(L + 3.8), -(L + 3.35)]]) {
+      surfF(B.conc, F, pa, d0, d1, Y_SIDE + 1.0, 1); wallF(B.conc, F, pa, d0, Y_SIDE, Y_SIDE + 1.0, false); wallF(B.conc, F, pa, d1, Y_SIDE, Y_SIDE + 1.0, true);
+      lineF(B.pole, F, pa, (d0 + d1) / 2, 0.08, Y_SIDE + 1.32);
+    }
+    for (let s = pa[0] + 2; s < pa[pa.length - 1]; s += 2.5) for (const d of [R + 3.575, -(L + 3.575)]) { const q = posAt(C, s, d); putBox(B.pole, q.x, q.y, elevAt(C, s) + 1.17, q.h, 0.06, 0.3, 0.06); }
+    let pl = -1, pr = -1;
+    for (const s of alM) { const A = posAt(C, s, -(L + 3.8)), Bq = posAt(C, s, R + 3.8), e = elevAt(C, s) - 1.5; const il = B.concD.v(A.x, e, -A.y, 0, -1, 0, 0, 0), ir = B.concD.v(Bq.x, e, -Bq.y, 0, -1, 0, 0, 0); if (pl >= 0) B.concD.quad(pl, il, ir, pr); pl = il; pr = ir; }
+    for (const [sA, right] of [[cn0, false], [cn1, true]]) { const e = elevAt(C, sA); wall(B.concD, [-(L + 3.8), R + 3.8].map(d => { const q = posAt(C, sA, d); return {x: q.x, y: q.y, lo: -2.7, hi: e}; }), right); }
+    const mc = posAt(C, b.s, (R - L) / 2); putBox(B.concD, mc.x, mc.y, (BR_H - 1.5 - 2.7) / 2, b.h, 1.8, BR_H - 1.5 + 2.7, L + R + 4);
+    W.labels.push({x: posAt(C, b.s - 40, R + 5).x, y: posAt(C, b.s - 40, R + 5).y, z: 5, name: '시천교', kind: 'area'});
+  }
+
+  // elevated railway (course C)
+  for (const rl of C.rails) buildRail(C, rl, B, W, samples, asphS, onAsph);
+
+  // junction furniture: signals, ped signals, signs
+  let prevEnd = 0;
+  for (const J of C.juncs) {
+    if (J.light) {
+      let px, py, h, dp, dh;
+      if (J.k === 'S') { const q = posAt(C, J.s1 + 6.2, J.outR + 1.6); px = q.x; py = q.y; h = q.h; dp = J.outR + 1.6; dh = Math.max(LW * 0.6, J.outR * 0.45); }
+      else { const ff = J.farF + 6.2, c = Math.cos(J.h0), sn = Math.sin(J.h0); px = J.x0 + c * ff + sn * (J.inR + 1.6); py = J.y0 + sn * ff - c * (J.inR + 1.6); h = J.h0; dp = J.inR + 1.6; dh = Math.max(LW * 0.6, J.inR * 0.45); }
+      signalAt(W, B, J, px, py, h, dp - 0.6, dp - dh, J.nm);
+    }
+    if (J.k === 'U') {
+      const q = posAt(C, J.stopS - 3, -Math.max(0.6, J.inc.med / 2)), t = circleSignTex('U', J.uTxt || '좌회전 시');
+      putCyl(B.pole, q.x, q.y, 1.6, 0.05, 3.2);
+      placePlane(root, t.mat, 0.95, 0.95 / t.aspect, q.x - Math.cos(q.h) * 0.06, q.y - Math.sin(q.h) * 0.06, 2.55, -Math.cos(q.h), -Math.sin(q.h));
+    }
+    if (J.k !== 'S' && J.to && J.light) {
+      const sg = Math.max(prevEnd + 15, Math.min(J.stopS - 70, J.stopS - 30)), q = posAt(C, sg), p = q.p, R = p.n * LW, dp = R + 1.5;
+      const pp = posAt(C, sg, dp), c = Math.cos(q.h), sn = Math.sin(q.h), ax = -sn, ay = c, armLen = dp - 0.8;
+      putCyl(B.pole, pp.x, pp.y, 4.3, 0.17, 8.6); putBox(B.pole, pp.x + ax * armLen / 2, pp.y + ay * armLen / 2, 8.1, Math.atan2(ay, ax), armLen, 0.26, 0.26);
+      const sw = Math.min(R - 0.4, 8.4), shh = sw / 3.2, cxp = pp.x + ax * (dp - R / 2), cyp = pp.y + ay * (dp - R / 2);
+      putBox(B.dark, cxp + c * 0.08, cyp + sn * 0.08, 8.1 - shh / 2 + 0.25, q.h, 0.1, shh + 0.1, sw + 0.1);
+      placePlane(root, gantryTex(J).mat, sw, shh, cxp - c * 0.01, cyp - sn * 0.01, 8.1 - shh / 2 + 0.25, -c, -sn);
+    }
+    prevEnd = J.s1;
+  }
+  for (const cw of C.cws) {
+    const sm = (cw.s0 + cw.s1) / 2, q = posAt(C, sm, cw.nR + 1.3), fx = -Math.sin(q.h) * 0.7 - Math.cos(q.h) * 0.7, fy = Math.cos(q.h) * 0.7 - Math.sin(q.h) * 0.7;
+    putCyl(B.pole, q.x, q.y, 1.5, 0.06, 3.0); putBox(B.dark, q.x, q.y, 2.75, Math.atan2(fy, fx) + Math.PI / 2, 0.36, 0.86, 0.26);
+    const r = placePlane(root, MAT.pRoff, 0.3, 0.3, q.x + fx * 0.14, q.y + fy * 0.14, 2.95, fx, fy), g = placePlane(root, MAT.pGoff, 0.3, 0.3, q.x + fx * 0.14, q.y + fy * 0.14, 2.55, fx, fy);
+    W.pedSigs.push({cw, r, g, st: null});
+  }
+  // speed limit signs
+  const spd = [{s: 22, lim: pieceAt(C, 22).lim}];
+  for (const J of C.juncs) { const s = J.s1 + 14; if (s < C.total - 10) spd.push({s, lim: J.out.lim}); }
+  for (let s = 400; s < C.total; s += 420) if (!C.juncs.some(J => Math.abs(J.s0 - s) < 40)) spd.push({s, lim: pieceAt(C, s).lim});
+  for (const sp of spd) {
+    const p = pieceAt(C, sp.s); if (p.jct || C.tees.some(t => Math.abs(t.s - sp.s) < 10)) continue;
+    const q = posAt(C, sp.s, p.n * LW + 1.0), e = elevAt(C, sp.s), t = circleSignTex('speed', String(sp.lim));
+    putCyl(B.pole, q.x, q.y, e + 1.25, 0.045, 2.5); putDisc(B.pole, q.x - Math.cos(q.h) * 0.06, q.y - Math.sin(q.h) * 0.06, e + 2.45, q.h, 0.365, 0.02);
+    placePlane(root, t.mat, 0.72, 0.72, q.x - Math.cos(q.h) * 0.075, q.y - Math.sin(q.h) * 0.075, e + 2.45, -Math.cos(q.h), -Math.sin(q.h));
+  }
+
+  // street lamps & trees
+  const lamps = [], trees = [];
+  for (const p of C.pieces) {
+    if (p.jct) continue;
+    const L = p.med + p.opp * LW, R = p.n * LW;
+    for (let s = p.s0 + 8; s < p.s1 - 4; s += 38) {
+      for (const [d, off, side] of [[R + 0.75, 0, 1], [-(L + 0.75), 19, -1]]) {
+        const ss = s + off; if (ss > p.s1 - 4 || (side > 0 && ss < 24)) continue;
+        if (C.juncs.some(J => ss > J.stopS - 7 && ss < J.s1 + 7) || C.tees.some(t => Math.abs(t.s - ss) < 9)) continue;
+        const q = posAt(C, ss, d); if (onAsph(q.x, q.y, 0.2) || wet(q.x, q.y, 1)) continue;
+        lamps.push({x: q.x, y: q.y, e: elevAt(C, ss), yaw: q.h + (side > 0 ? Math.PI / 2 : -Math.PI / 2)});
+      }
+    }
+    for (let s = p.s0 + 5; s < p.s1; s += 10.5) {
+      if (C.bridges.some(b => Math.abs(s - b.s) < CANAL + 10)) continue;
+      for (const d of [R + 2.5, -(L + 2.5)]) {
+        const q = posAt(C, s, d); if (onAsph(q.x, q.y, 0.6)) continue;
+        if (lamps.some(l => Math.abs(l.x - q.x) + Math.abs(l.y - q.y) < 3)) continue;
+        trees.push({x: q.x, y: q.y, e: elevAt(C, s), sc: 0.85 + Math.random() * 0.35, yaw: Math.random() * 6, col: pick(['#ffffff', '#e8f5d8', '#d8ecc4', '#f4fbe6', '#cfe3b8'])});
+      }
+    }
+  }
+
+  // buildings & landmarks
+  const blds = [];
+  const okFoot = (cx, cy, h, w, d, m) => {
+    const c = Math.cos(h), sn = Math.sin(h), nf = Math.ceil(w / 7), nr = Math.ceil(d / 7);
+    for (let i = 0; i <= nf; i++) for (let j = 0; j <= nr; j++) { const f = -w / 2 + w * i / nf, r = -d / 2 + d * j / nr, X = cx + c * f + sn * r, Y = cy + sn * f - c * r; if (inside(X, Y, m) || wet(X, Y, 6)) return false; }
+    const rr = Math.hypot(w, d) / 2;
+    if (blds.some(b => Math.hypot(b.x - cx, b.y - cy) < (b.rr + rr) * 0.8)) return false;
+    blds.push({x: cx, y: cy, rr}); return true;
+  };
+  const roadside = (s, side, dd, gap) => { const m = posAt(C, s), p = m.p, edge = side === 'R' ? p.n * LW + 3.8 : p.med + p.opp * LW + 3.8, sg = side === 'R' ? 1 : -1, off = (edge + gap + dd / 2) * sg; return {x: m.x + Math.sin(m.h) * off, y: m.y - Math.cos(m.h) * off, h: m.h, fx: -Math.sin(m.h) * sg, fy: Math.cos(m.h) * sg, edge, sg, m}; };
+  const house = (x, y, h, w, d, H, apt, tint, roofTint) => {
+    const gb = apt ? B.apt : B.wall, bw = apt ? 3.0 : 3.6, fh = apt ? 2.9 : 3.5, c = Math.cos(h), sn = Math.sin(h);
+    let cs = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([f, r]) => [x + c * f + sn * r, y + sn * f - c * r]);
+    if (polyArea(cs) < 0) cs.reverse();
+    gb.c = rgb(tint);
+    for (let i = 0; i < 4; i++) {
+      const a = cs[i], b = cs[(i + 1) % 4], L = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L, nu = Math.max(1, Math.round(L / bw)), nv = H / fh;
+      gb.quad(gb.v(a[0], 0, -a[1], nx, 0, -ny, 0, 0), gb.v(b[0], 0, -b[1], nx, 0, -ny, nu, 0), gb.v(b[0], H, -b[1], nx, 0, -ny, nu, nv), gb.v(a[0], H, -a[1], nx, 0, -ny, 0, nv));
+    }
+    B.roof.c = rgb(roofTint || '#8e9196'); const r = cs.map(p => VU(B.roof, p[0], p[1], H, 0.1)); B.roof.tri(r[0], r[1], r[2]); B.roof.tri(r[0], r[2], r[3]);
+  };
+  const signOn = (pos, text, H, w, colr, hgt) => {
+    const [bg, fg] = colr || pick(SIGN_COLS), t = textTex(text, {bg, fg, size: 72});
+    const sh = hgt || 1.25, sw = Math.min(w * 0.9, sh * t.aspect), shh = sw / t.aspect;
+    placePlane(root, t.mat, sw, shh, pos.x + pos.fx * (pos.dd / 2 + 0.06), pos.y + pos.fy * (pos.dd / 2 + 0.06), Math.min(H - shh / 2 - 0.3, 4.6), pos.fx, pos.fy);
+  };
+  const APT_T = ['#f2f0ea', '#e9e7e0', '#f4efe3', '#e4e8eb', '#efe9e2'], SHOP_T = ['#d9d3c7', '#c8d0d9', '#e2d3c2', '#cfd9cf', '#dac9c9', '#e6e0d1', '#bfc6cc', '#d6cbb8'];
+  const ACC = ['#2f6fb0', '#6a8f3a', '#b8553a', '#7a6aa8', '#3a8f8a', '#b88a2a'];
+  const tower = (x, y, h, w, d, H) => { house(x, y, h, w, d, H, true, pick(APT_T), '#a3a6aa'); const a = pick(ACC); putBox(B.roof, x, y, H + 1.1, h, w * 0.92, 2.2, d * 0.7, rgb(a)); };
+  // courses that end inside the driving school: the school building closes the view
+  const lastP = C.pieces[C.pieces.length - 1], academy = C.finish && lastP && !lastP.jct && lastP.n === 1;
+  if (academy) {
+    const m = posAt(C, C.total - 0.05), fx = Math.cos(m.h), fy = Math.sin(m.h), rx = fy, ry = -fx, w = 48, dd = 16, H = 11.4, gap = 8;
+    const cx = m.x + fx * (gap + dd / 2), cy = m.y + fy * (gap + dd / 2);
+    house(cx, cy, m.h + Math.PI / 2, w, dd, H, false, '#ece6d6', '#7f8288'); blds.push({x: cx, y: cy, rr: Math.hypot(w, dd) / 2});
+    fillPoly(B.side, [[0, -w / 2], [gap + 0.2, -w / 2], [gap + 0.2, w / 2], [0, w / 2]].map(([a, b]) => [m.x + fx * a + rx * b, m.y + fy * a + ry * b, Y_SIDE]), 0.25);
+    signOn({x: cx, y: cy, fx: -fx, fy: -fy, dd}, '중앙학원', H, w, ['#1d3f8f', '#ffffff'], 2.3);
+    const t2 = textTex('도로주행 시험장', {bg: '#f4f1e8', fg: '#1d3f8f', size: 56}), sw2 = Math.min(9, 1.0 * t2.aspect);
+    placePlane(root, t2.mat, sw2, sw2 / t2.aspect, cx - fx * (dd / 2 + 0.07), cy - fy * (dd / 2 + 0.07), 2.4, -fx, -fy);
+    for (const b of [-w / 2 + 3, w / 2 - 3]) putBox(B.concD, m.x + fx * 1.2 + rx * b, m.y + fy * 1.2 + ry * b, 0.6, m.h, 0.8, 1.2, 0.8);
+    W.labels.push({x: cx, y: cy, z: H + 2, name: '중앙학원', kind: 'shop'});
+  }
+  for (const l of C.lms) {
+    const kind = lmKind(l.name);
+    if (academy && l.name === '중앙학원') continue;
+    let lz = 5;
+    if (kind === 'shop' || kind === 'school') {
+      const big = /(이마트|마트)$/.test(l.name), w = big ? 44 : kind === 'school' ? 40 : 22, dd = big ? 30 : kind === 'school' ? 18 : 15, H = big ? 15 : kind === 'school' ? 14.5 : 8 + Math.floor(Math.random() * 3) * 3.5;
+      for (let k = 0; k < 10; k++) {
+        const pos = roadside(l.s + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 6, l.side, dd, kind === 'school' ? 8 : 2.2);
+        if (!okFoot(pos.x, pos.y, pos.h, w, dd, 0.5)) continue;
+        house(pos.x, pos.y, pos.h, w, dd, H, false, kind === 'school' ? '#e8d9c0' : pick(SHOP_T), '#7f8288');
+        pos.dd = dd; signOn(pos, l.name, H, w, kind === 'school' ? ['#f5f5f0', '#1f3a68'] : big ? ['#ffcc00', '#222'] : ['#1d2b44', '#ffe27a'], big ? 2.4 : 1.4);
+        lz = H + 1.8; W.labels.push({x: pos.x, y: pos.y, z: lz, name: l.name, kind}); break;
+      }
+    } else if (kind === 'apt') {
+      const pos = roadside(l.s, l.side, 1.2, 1.4);
+      if (okFoot(pos.x, pos.y, pos.h, 7, 1.2, 0.2)) {
+        putBox(B.concD, pos.x, pos.y, 0.7, pos.h, 7, 1.4, 1.0, null); pos.dd = 1.0;
+        const t = textTex(l.name, {bg: '#3b3e44', fg: '#f3e4b8', size: 64}), sw = Math.min(6.6, 0.9 * t.aspect), shh = sw / t.aspect;
+        placePlane(root, t.mat, sw, shh, pos.x + pos.fx * 0.52, pos.y + pos.fy * 0.52, 0.75, pos.fx, pos.fy);
+        W.labels.push({x: pos.x, y: pos.y, z: 3.2, name: l.name, kind});
+      }
+      for (const [ds, gap] of [[-18, 26], [20, 30], [0, 66]]) { const tp = roadside(l.s + ds, l.side, 15, gap); if (okFoot(tp.x, tp.y, tp.h, 34, 15, 4)) tower(tp.x, tp.y, tp.h, 34, 15, 50 + Math.random() * 25); }
+    } else if (kind === 'station') {
+      const pos = roadside(l.s, l.side, 3.4, 0.6);
+      if (okFoot(pos.x, pos.y, pos.h, 6, 3.4, 0.2)) {
+        putBox(B.glass, pos.x, pos.y, 1.35, pos.h, 5.6, 2.7, 3.2); putBox(B.dark, pos.x, pos.y, 2.85, pos.h, 6.2, 0.3, 3.8);
+        const t = textTex(l.name, {bg: '#1c4ea0', fg: '#fff', size: 64}), sw = Math.min(5, 0.8 * t.aspect);
+        placePlane(root, t.mat, sw, sw / t.aspect, pos.x + pos.fx * 1.95, pos.y + pos.fy * 1.95, 3.45, pos.fx, pos.fy);
+        putBox(B.dark, pos.x + pos.fx * 1.9, pos.y + pos.fy * 1.9, 3.45, pos.h, Math.min(5, 0.8 * t.aspect) + 0.2, sw / t.aspect + 0.2, 0.08);
+        W.labels.push({x: pos.x, y: pos.y, z: 5, name: l.name, kind});
+      }
+    } else if (kind === 'gas') {
+      for (let k = 0; k < 8; k++) {
+        const pos = roadside(l.s + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 7, l.side, 14, 3);
+        if (!okFoot(pos.x, pos.y, pos.h, 22, 14, 0.4)) continue;
+        const c = Math.cos(pos.h), sn = Math.sin(pos.h);
+        for (const [f, r] of [[-6, -3.5], [6, -3.5], [-6, 3.5], [6, 3.5]]) putCyl(B.pole, pos.x + c * f + sn * r, pos.y + sn * f - c * r, 2.5, 0.18, 5);
+        putBox(B.conc, pos.x, pos.y, 5.25, pos.h, 16, 0.5, 10, null); putBox(B.red, pos.x, pos.y, 5.25, pos.h, 16.1, 0.52, 10.1, null);
+        for (const f of [-3.5, 3.5]) putBox(B.dark, pos.x + c * f, pos.y + sn * f, 0.8, pos.h, 0.8, 1.6, 0.5);
+        const kp = {x: pos.x - pos.fx * 9, y: pos.y - pos.fy * 9}; house(kp.x, kp.y, pos.h, 10, 5, 3.6, false, '#eeeeee', '#888');
+        const t = textTex(l.name, {bg: '#e53935', fg: '#fff', size: 64}), sw = Math.min(8, 0.75 * t.aspect);
+        placePlane(root, t.mat, sw, sw / t.aspect, pos.x + pos.fx * 5.12, pos.y + pos.fy * 5.12, 5.25, pos.fx, pos.fy);
+        W.labels.push({x: pos.x, y: pos.y, z: 7.5, name: l.name, kind}); break;
+      }
+    } else if (kind === 'park') {
+      const pos = roadside(l.s, l.side, 1, 0.6);
+      putBox(B.concD, pos.x, pos.y, 0.5, pos.h, 4.5, 1.0, 0.6, null); pos.dd = 0.6;
+      const t = textTex(l.name, {bg: '#2e5e32', fg: '#fff', size: 56}), sw = Math.min(4.2, 0.7 * t.aspect);
+      placePlane(root, t.mat, sw, sw / t.aspect, pos.x + pos.fx * 0.32, pos.y + pos.fy * 0.32, 0.55, pos.fx, pos.fy);
+      for (let k = 0; k < 26; k++) { const tp = roadside(l.s + (Math.random() - 0.5) * 60, l.side, 1, 2 + Math.random() * 40); if (!inside(tp.x, tp.y, 1.5) && !wet(tp.x, tp.y, 2)) { trees.push({x: tp.x, y: tp.y, e: 0, sc: 0.9 + Math.random() * 0.6, yaw: Math.random() * 6, col: pick(['#ffffff', '#e0f0d0', '#cfe6bd'])}); blds.push({x: tp.x, y: tp.y, rr: 2}); } }
+      W.labels.push({x: pos.x, y: pos.y, z: 3, name: l.name, kind});
+    } else if (kind === 'bus') {
+      const q = posAt(C, l.s, (l.side === 'R' ? 1 : -1) * ((l.side === 'R' ? pieceAt(C, l.s).n * LW : pieceAt(C, l.s).med + pieceAt(C, l.s).opp * LW) + 2.6)), c = Math.cos(q.h), sn = Math.sin(q.h), sg = l.side === 'R' ? 1 : -1;
+      const ox = sn * sg, oy = -c * sg;
+      putBox(B.glassB, q.x + ox * 0.75, q.y + oy * 0.75, 1.3, q.h, 4.2, 2.2, 0.05);
+      for (const f of [-2.1, 2.1]) putBox(B.pole, q.x + c * f + ox * 0.75, q.y + sn * f + oy * 0.75, 1.25, q.h, 0.08, 2.5, 0.08);
+      putBox(B.pole, q.x + ox * 0.2, q.y + oy * 0.2, 2.55, q.h, 4.6, 0.12, 1.8);
+      putBox(B.dark, q.x + ox * 0.6, q.y + oy * 0.6, 0.5, q.h, 3.0, 0.08, 0.45);
+      const ps = posAt(C, l.s - 4, sg * ((l.side === 'R' ? pieceAt(C, l.s).n * LW : pieceAt(C, l.s).med + pieceAt(C, l.s).opp * LW) + 0.7));
+      putCyl(B.pole, ps.x, ps.y, 1.4, 0.05, 2.8);
+      const t = textTex('버스', {bg: '#1f5fbf', fg: '#fff', size: 48}); placePlane(root, t.mat, 0.7, 0.7 / t.aspect, ps.x - c * 0.05, ps.y - sn * 0.05, 2.6, -c, -sn);
+      W.labels.push({x: q.x, y: q.y, z: 3.4, name: l.name, kind});
+    } else W.labels.push({...posAt(C, l.s, (l.side === 'R' ? 1 : -1) * 22), z: 6, name: l.name, kind});
+  }
+  // generic street-front shops
+  for (const p of C.pieces) {
+    if (p.jct) continue;
+    for (const side of ['L', 'R']) for (let q = p.s0 + 8; q < p.s1 - 6; q += 20 + Math.random() * 16) {
+      const w = 12 + Math.random() * 14, dd = 10 + Math.random() * 10, H = 3.5 * (2 + Math.floor(Math.random() * 3)) + 0.4, pos = roadside(q, side, dd, 2.2);
+      if (!okFoot(pos.x, pos.y, pos.h, w, dd, 0.5)) continue;
+      house(pos.x, pos.y, pos.h, w, dd, H, false, pick(SHOP_T), '#808388');
+      if (Math.random() < 0.7) { pos.dd = dd; signOn(pos, pick(SHOP_WORDS), H, w, null, 1.1); }
+    }
+  }
+  // apartment complexes behind
+  for (let s = 10; s < C.total; s += 46) for (const side of ['L', 'R']) for (const [gap, jit] of [[24, 10], [66, 18], [112, 20]]) {
+    if (Math.random() < 0.2) continue;
+    const w = 28 + Math.random() * 14, dd = 13 + Math.random() * 3, tp = roadside(s + (Math.random() - 0.5) * 16, side, dd, gap + Math.random() * jit);
+    const hh = tp.h + (Math.random() < 0.25 ? Math.PI / 2 : 0);
+    if (okFoot(tp.x, tp.y, hh, w, dd, 5)) tower(tp.x, tp.y, hh, w, dd, 38 + Math.random() * 40);
+  }
+  // fill trees between buildings
+  for (let k = 0; k < 160; k++) {
+    const s = Math.random() * C.total, side = Math.random() < 0.5 ? 'L' : 'R', tp = roadside(s, side, 1, 3 + Math.random() * 18);
+    if (inside(tp.x, tp.y, 1.2) || wet(tp.x, tp.y, 3) || blds.some(b => Math.hypot(b.x - tp.x, b.y - tp.y) < b.rr + 1)) continue;
+    trees.push({x: tp.x, y: tp.y, e: 0, sc: 0.8 + Math.random() * 0.5, yaw: Math.random() * 6, col: pick(['#ffffff', '#e0f0d0', '#d4e8c0'])});
+  }
+
+  // meshes
+  const mk = (k, mat, cast, recv) => { if (!B[k].n) return; const m = new T3.Mesh(B[k].geo(), mat); m.castShadow = cast; m.receiveShadow = recv; m.matrixAutoUpdate = false; root.add(m); };
+  mk('ground', MAT.ground, false, true); mk('water', MAT.water, false, false); mk('side', MAT.side, false, true); mk('asph', MAT.asph, false, true);
+  mk('white', MAT.white, false, true); mk('yel', MAT.yel, false, true); mk('guide', MAT.guide, false, false); mk('fin', MAT.fin, false, false); mk('finL', MAT.finL, false, false);
+  mk('curb', MAT.curb, false, true); mk('medTop', MAT.medTop, false, true); mk('medSide', MAT.medSide, false, true);
+  mk('conc', MAT.conc, true, true); mk('concD', MAT.concD, true, true); mk('wall', MAT.wall, true, true); mk('apt', MAT.apt, true, true); mk('roof', MAT.roof, true, true);
+  mk('pole', MAT.pole, true, false); mk('dark', MAT.dark, true, false); mk('vc', MAT.vc, true, true); mk('glass', MAT.glass, false, false); mk('glassB', MAT.glassB, false, false); mk('red', MAT.red, false, false);
+  const inst = (geo, mat, list, cast) => {
+    if (!list.length) return;
+    const im = new T3.InstancedMesh(geo, mat, list.length); im.userData.shared = true;
+    list.forEach((t, i) => { _m4.compose(_p.set(t.x, t.e, -t.y), _q.setFromAxisAngle(YAX, t.yaw || 0), _s.set(t.sc || 1, t.sc || 1, t.sc || 1)); im.setMatrixAt(i, _m4); im.setColorAt(i, t.col ? _c.set(t.col) : _c.setRGB(1, 1, 1)); });
+    im.castShadow = cast; im.frustumCulled = false; root.add(im);
+  };
+  inst(GEO.tree, MAT.vc, trees, true); inst(GEO.street, MAT.vc, lamps, true); inst(GEO.shrub, MAT.vc, shrubs, false);
+  root.traverse(o => { if (o.isMesh && o.geometry === GEO.plane) o.userData.shared = true; });
+  return W;
+}
+function arrowShapes(kind) {
+  const rect = (f0, f1, r0, r1) => [[f0, r0], [f1, r0], [f1, r1], [f0, r1]];
+  if (kind === 'S') return [rect(-2.6, 0.6, -0.16, 0.16), [[0.6, -0.6], [0.6, 0.6], [1.8, 0]]];
+  if (kind === 'L') return [rect(-2.6, 0.16, -0.16, 0.16), rect(-0.16, 0.16, -1.0, 0.16), [[0.65, -1.0], [-0.65, -1.0], [0, -2.0]]];
+  if (kind === 'R') return [rect(-2.6, 0.16, -0.16, 0.16), rect(-0.16, 0.16, -0.16, 1.0), [[0.65, 1.0], [-0.65, 1.0], [0, 2.0]]];
+  return [rect(-2.6, 0.8, -0.16, 0.16), rect(0.5, 0.82, -1.45, 0.16), rect(-0.6, 0.82, -1.45, -1.13), [[-0.6, -1.95], [-0.6, -0.63], [-1.8, -1.29]]];
+}
+function signalAt(W, B, J, px, py, h, armLen, headOff, name) {
+  const ax = -Math.sin(h), ay = Math.cos(h), fx = Math.cos(h), fy = Math.sin(h), yawArm = Math.atan2(ay, ax);
+  putCyl(B.pole, px, py, 3.25, 0.15, 6.5);
+  putBox(B.pole, px + ax * armLen / 2, py + ay * armLen / 2, 6.15, yawArm, armLen, 0.22, 0.22);
+  const hx = px + ax * headOff, hy = py + ay * headOff;
+  putBox(B.dark, hx, hy, 5.62, yawArm, 1.98, 0.52, 0.34); putBox(B.dark, hx, hy, 5.95, yawArm, 0.1, 0.4, 0.1);
+  const mats = [[MAT.Ron, MAT.Roff], [MAT.Yon, MAT.Yoff], [MAT.Aon, MAT.Aoff], [MAT.Gon, MAT.Goff]], lamps = [];
+  [0.69, 0.23, -0.23, -0.69].forEach((o, i) => {
+    const m = new T3.Mesh(GEO.lamp, mats[i][1]); m.userData.shared = true;
+    m.position.set(hx + ax * o - fx * 0.18, 5.62, -(hy + ay * o - fy * 0.18)); m.rotation.y = faceYaw(-fx, -fy); W.root.add(m); lamps.push(m);
+  });
+  W.signals.push({J, l: lamps, mats, ph: null});
+  if (name) {
+    const t = textTex(name, {bg: '#1d4f9c', fg: '#fff', size: 56, border: '#fff'}), sh = 0.62, sw = sh * t.aspect, ox = Math.min(armLen - sw / 2 - 0.3, 1.0 + sw / 2);
+    placePlane(W.root, t.mat, sw, sh, px + ax * ox - fx * 0.14, py + ay * ox - fy * 0.14, 6.62, -fx, -fy);
+    W.labels.push({x: px + ax * ox, y: py + ay * ox, z: 7.3, name, kind: 'junction'});
+  }
+}
+function buildRail(C, rl, B, W, samples, asphS, onAsph) {
+  // guideway beside the left edge of the road, with a lead-in curve at the start and a descent into a tunnel at the end
+  const off = s => { const p = pieceAt(C, s); return -(p.med + p.opp * LW + 6.4); };
+  const pts = [], st = posAt(C, rl.a, off(rl.a));
+  for (let t = 90; t > 0; t -= 5) { const back = t, side = t * t / 130; pts.push({x: st.x - Math.cos(st.h) * back - Math.sin(st.h) * side, y: st.y - Math.sin(st.h) * back + Math.cos(st.h) * side, z: 9.4}); }
+  for (let s = rl.a; s <= rl.b + 1e-6; s += 5) { const q = posAt(C, s, off(s)); const u = (s - (rl.b - 95)) / 85; pts.push({x: q.x, y: q.y, z: u <= 0 ? 9.4 : u >= 1 ? -1 : 9.4 - 10.4 * (u * u * (3 - 2 * u))}); }
+  let acc = 0; pts.forEach((p, i) => { if (i) acc += Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y); p.a = acc; });
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p = pts[i], q = pts[i + 1], L = Math.hypot(q.x - p.x, q.y - p.y), yaw = Math.atan2(q.y - p.y, q.x - p.x), z = (p.z + q.z) / 2;
+    if (z < -0.5) continue;
+    _m4.compose(_p.set((p.x + q.x) / 2, z - 0.85, -(p.y + q.y) / 2), _q.setFromEuler(new T3.Euler(0, yaw, Math.atan2(q.z - p.z, L), 'YZX')), _s.set(L + 0.15, 1.5, 4.4)); addGeom(B.conc, GEO.box, _m4);
+    _m4.compose(_p.set((p.x + q.x) / 2, z + 0.25, -(p.y + q.y) / 2), _q.setFromEuler(new T3.Euler(0, yaw, Math.atan2(q.z - p.z, L), 'YZX')), _s.set(L + 0.15, 0.7, 0.25));
+    for (const sd of [-2.05, 2.05]) { const m2 = _m4.clone(); m2.premultiply(new T3.Matrix4().makeTranslation(-Math.sin(yaw) * sd, 0, -Math.cos(yaw) * sd)); addGeom(B.concD, GEO.box, m2); }
+    for (let k = 0; k <= 2; k++) { const u = k / 2; addS2(samples, p.x + (q.x - p.x) * u, p.y + (q.y - p.y) * u, yaw); }
+  }
+  function addS2(arr, x, y, h) { arr.push({x, y, c: Math.cos(h), s: Math.sin(h), half: 3, L: 3.2, R: 3.2}); }
+  for (let i = 0; i < pts.length; i += 6) {
+    const p = pts[i]; if (p.z < 3 || onAsph(p.x, p.y, 1.2)) continue;
+    putCyl(B.concD, p.x, p.y, (p.z - 1.6) / 2, 0.75, p.z - 1.6); putBox(B.concD, p.x, p.y, p.z - 1.75, Math.atan2(pts[Math.min(i + 1, pts.length - 1)].y - p.y, pts[Math.min(i + 1, pts.length - 1)].x - p.x), 1.6, 0.4, 3.4);
+  }
+  // tunnel portal at the end
+  const e = pts[pts.length - 1], e0 = pts[pts.length - 3], yaw = Math.atan2(e.y - e0.y, e.x - e0.x);
+  const px = e.x - Math.cos(yaw) * 14, py = e.y - Math.sin(yaw) * 14;
+  for (const sd of [-2.6, 2.6]) putBox(B.concD, px + Math.sin(yaw) * sd, py - Math.cos(yaw) * sd, 1.1, yaw, 26, 2.4, 0.5);
+  putBox(B.concD, e.x, e.y, 2.6, yaw, 3, 5.2, 6.2);
+  placePlane(W.root, MAT.black, 4.2, 3.6, e.x - Math.cos(yaw) * 1.52, e.y - Math.sin(yaw) * 1.52, 1.8, -Math.cos(yaw), -Math.sin(yaw));
+  W.labels.push({x: pts[Math.floor(pts.length * 0.55)].x, y: pts[Math.floor(pts.length * 0.55)].y, z: 12, name: '지상철로 (인천2호선)', kind: 'area'});
+  W.rail = {pts, len: acc, endA: acc - 6};
+  // train (2 cars)
+  const tg = new T3.Group(), cars = [];
+  for (let k = 0; k < 2; k++) {
+    const g = new T3.Group();
+    const b = new T3.Mesh(GEO.box, MAT.trainBody); b.scale.set(14.5, 2.9, 2.7); b.position.y = 1.75; b.castShadow = true;
+    const w = new T3.Mesh(GEO.box, MAT.glass); w.scale.set(13.6, 0.9, 2.74); w.position.y = 2.15;
+    const s = new T3.Mesh(GEO.box, MAT.trainBand); s.scale.set(14.55, 0.32, 2.75); s.position.y = 1.2;
+    g.add(b, w, s); g.rotation.order = 'YZX'; tg.add(g); cars.push(g);
+  }
+  W.root.add(tg); W.train = {cars, t: 4 + Math.random() * 8};
+}
+function railPose(W, a) {
+  const pts = W.rail.pts; if (a <= 0) a = 0; if (a >= W.rail.len) a = W.rail.len;
+  let i = 1; while (i < pts.length - 1 && pts[i].a < a) i++;
+  const p = pts[i - 1], q = pts[i], u = (a - p.a) / Math.max(1e-6, q.a - p.a);
+  return {x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u, z: p.z + (q.z - p.z) * u, h: Math.atan2(q.y - p.y, q.x - p.x), pitch: Math.atan2(q.z - p.z, q.a - p.a)};
+}
+function updateTrain(dt) {
+  const W = G.W, T = W && W.train; if (!T) return;
+  T.t -= dt;
+  if (T.t <= 0 && !T.run) { T.run = {a: Math.random() < 0.5 ? 0 : W.rail.endA, dir: 0}; T.run.dir = T.run.a === 0 ? 1 : -1; }
+  if (!T.run) { T.cars.forEach(c => c.visible = false); return; }
+  T.run.a += T.run.dir * 16 * dt;
+  let any = false;
+  T.cars.forEach((c, k) => {
+    const a = T.run.a - T.run.dir * (k * 15 + 7.5);
+    const vis = a > 2 && a < W.rail.endA - 4; c.visible = vis; if (!vis) return; any = true;
+    const p = railPose(W, a); c.position.set(p.x, p.z, -p.y); c.rotation.set(0, p.h, p.pitch);
+  });
+  if (!any && (T.run.dir > 0 ? T.run.a > W.rail.endA : T.run.a < 0)) { T.run = null; T.t = 18 + Math.random() * 20; }
+}
+
+/* ---------------------------------------------------------------- dynamic objects */
+function carType(c) { return c.amb ? 'amb' : c.bus ? 'bus' : c.suv ? 'suv' : 'sedan'; }
+function carObj(c) {
+  let o = R3.pool.map.get(c); if (o) return o;
+  const key = carType(c) + c.col, fl = R3.pool.free[key];
+  o = fl && fl.length ? fl.pop() : makeCar(carType(c), c.col); o.userData.key = key;
+  R3.scene.add(o); R3.pool.map.set(c, o); return o;
+}
+function releaseCar(c, o) { R3.scene.remove(o); R3.pool.map.delete(c); (R3.pool.free[o.userData.key] ||= []).push(o); }
+function pose(o, x, y, e, h, pitch) { o.position.set(x, e, -y); o.rotation.set(0, h, pitch); }
+function setTail(o, on) { const u = o.userData; if (u.tailOn !== on) { u.tailOn = on; u.tail.material = on ? MAT.tailOn : MAT.tailOff; } }
 function lampColors(ph) { return {r: ph === 'R' || ph === 'L', y: ph === 'Y' || ph === 'Y2', a: ph === 'L', g: ph === 'G'}; }
 
-function render() {
-  const C = G.C, S = G.S, P = G.P;
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  ctx.fillStyle = '#b5c79f'; ctx.fillRect(0, 0, W, H);
-  const pos = posAt(C, P.s, P.d);
-  const carH = pos.h + (P.curJ ? 0 : P.yaw);
-  P.h = carH; P.x = pos.x; P.y = pos.y;
-  let dh = carH - G.cam.h; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI;
-  G.cam.h += dh * Math.min(1, G.dt * 3.5);
-  const ppm0 = Math.min(H / 88, W / 30);
-  cam = {x: pos.x, y: pos.y, h: G.cam.h, ppm: ppm0 * (1.08 - Math.min(P.v, 16) / 16 * 0.14), cx: W / 2, cy: H * (isTouch ? 0.56 : 0.7)};
-  ctx.save();
-  ctx.translate(cam.cx, cam.cy); ctx.scale(cam.ppm, -cam.ppm); ctx.rotate(Math.PI / 2 - cam.h); ctx.translate(-cam.x, -cam.y);
-  ctx.fillStyle = '#6cb4e4'; ctx.fill(S.water);
-  ctx.fillStyle = '#e4dfd3'; ctx.fill(S.side);
-  // buildings
-  for (const b of S.blds) {
-    if (Math.abs(b.x - cam.x) > 140 || Math.abs(b.y - cam.y) > 140) continue;
-    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.h);
-    ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(-b.w / 2 + 0.8, -b.d / 2 - 0.8, b.w, b.d);
-    ctx.fillStyle = b.col; ctx.fillRect(-b.w / 2, -b.d / 2, b.w, b.d);
-    ctx.strokeStyle = b.name ? '#c79a00' : 'rgba(0,0,0,.18)'; ctx.lineWidth = b.name ? 0.5 : 0.25; ctx.strokeRect(-b.w / 2, -b.d / 2, b.w, b.d);
-    ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(-b.w / 2 + 1.5, -b.d / 2 + 1.5, b.w - 3, b.d - 3);
-    ctx.restore();
+const MIRROR_DEF = {L: {pos: [0.72, 1.0, -1.06], dir: [-1, -0.035, -0.2]}, R: {pos: [0.72, 1.0, 1.06], dir: [-1, -0.035, 0.28]}, C: {pos: [0.2, 1.3, -0.05], dir: [-1, -0.03, 0]}};
+// screen layout shared by the HUD, the mirrors and the camera (phones in landscape get their own arrangement)
+function hudLayout() {
+  const land = isTouch && W > H && H <= 520 && W >= 560, narrow = W < 640 && !land;
+  if (land) { const sw = 176, lw = 196, gx = Math.round(W / 2 - (sw + 8 + lw) / 2); return {land, narrow, by: H - 94, sx: gx, lx: gx + sw + 8, lw, mw: 112}; }
+  return {land, narrow, by: H - (isTouch ? 262 : 96), sx: 10, lx: 196, lw: Math.min(W - 206, 260), mw: narrow ? Math.min(118, W * 0.3) : 170};
+}
+function mirrorRects() {
+  const out = {}, LAY = hudLayout(), narrow = LAY.narrow, land = LAY.land, cock = G.view === 'cockpit' && !narrow && !land, by = LAY.by;
+  const sw = narrow ? 128 : land ? 150 : 236, shh = Math.round(sw / 1.6), y = by - shh - (narrow ? 34 : land ? 30 : 40);
+  const lookOn = G.mirror && G.t - G.mirror.t < 1.8;
+  if (cock || (lookOn && G.mirror.side < 0)) out.L = {x: land ? W / 2 - sw - 8 : 10, y, w: sw, h: shh};
+  if (cock || (lookOn && G.mirror.side > 0)) out.R = {x: land ? W / 2 + 8 : W - sw - 10, y, w: sw, h: shh};
+  if (cock && !narrow) { const cw = Math.min(340, W * 0.3); out.C = {x: W / 2 - cw / 2, y: 126, w: cw, h: Math.round(cw / 3.6)}; }
+  return out;
+}
+function renderMirrors(rects) {
+  const r = R3.renderer, hi = OPT.gfx === 'high';
+  PLY.updateMatrixWorld();
+  let i = 0;
+  for (const k of ['L', 'R', 'C']) {
+    const M = R3.mir[k], rc = rects[k]; M.quad.visible = !!rc; M.rect = rc || null;
+    if (!rc) continue;
+    M.quad.scale.set(rc.w, rc.h, 1); M.quad.position.set(rc.x + rc.w / 2, H - rc.y - rc.h / 2, 0);
+    i++;
+    if (!hi && M.ready && (R3.frame + i) % 2) continue;
+    const d = MIRROR_DEF[k];
+    _v.set(d.pos[0], d.pos[1], d.pos[2]).applyMatrix4(PLY.matrixWorld);
+    _v2.set(d.pos[0] + d.dir[0], d.pos[1] + d.dir[1], d.pos[2] + d.dir[2]).applyMatrix4(PLY.matrixWorld);
+    M.cam.position.copy(_v); M.cam.up.set(0, 1, 0); M.cam.lookAt(_v2);
+    r.setRenderTarget(M.rt); r.render(R3.scene, M.cam); M.ready = true;
   }
-  ctx.fillStyle = '#3e434b'; ctx.fill(S.asph);
-  ctx.fillStyle = '#8fa48a'; ctx.fill(S.med);
-  ctx.lineCap = 'butt';
-  ctx.strokeStyle = '#4b4f57'; ctx.lineWidth = 0.6; ctx.stroke(S.rail);
-  ctx.strokeStyle = '#f2f2ee'; ctx.lineWidth = 0.15; ctx.setLineDash([3, 4.5]); ctx.stroke(S.wDash); ctx.setLineDash([]);
-  ctx.stroke(S.wSolid);
-  ctx.strokeStyle = '#ffc21a'; ctx.lineWidth = 0.15; ctx.stroke(S.yel);
-  ctx.fillStyle = 'rgba(245,245,240,.92)'; ctx.fill(S.cw); ctx.fill(S.stop);
-  ctx.fillStyle = 'rgba(245,245,240,.82)'; ctx.fill(S.arrow);
-  ctx.strokeStyle = 'rgba(60,220,130,.8)'; ctx.lineWidth = 0.18; ctx.setLineDash([1.2, 1.0]); ctx.stroke(S.guide); ctx.setLineDash([]);
-  if (S.finish) { ctx.fillStyle = 'rgba(255,204,0,.25)'; ctx.fill(S.finish); ctx.strokeStyle = '#ffcc00'; ctx.lineWidth = 0.25; ctx.stroke(S.finish); }
-  ctx.fillStyle = '#4f8f43'; ctx.fill(S.trees);
-  // pedestrians
-  for (const cw of C.cws) for (const q of cw.peds) {
-    const w = posAt(C, q.s, q.d);
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(w.x, w.y, 0.72, 0, 7); ctx.fill(); ctx.fillStyle = q.col; ctx.beginPath(); ctx.arc(w.x, w.y, 0.58, 0, 7); ctx.fill();
-    ctx.fillStyle = '#2a1f18'; ctx.beginPath(); ctx.arc(w.x, w.y, 0.28, 0, 7); ctx.fill();
-  }
-  // cars
-  for (const c of G.cars) {
-    let x, y, h;
-    if (c.free) { x = c.x; y = c.y; h = c.h; } else { const q = posAt(C, c.s, c.d); x = q.x; y = q.y; h = c.opp ? q.h + Math.PI : q.h; }
-    if (Math.abs(x - cam.x) > 120 || Math.abs(y - cam.y) > 120) continue;
-    drawCar(x, y, h, c.len, c.wid, c.col, {bus: c.bus, amb: c.amb, brake: !c.opp && c.v < 2});
-  }
-  drawCar(P.x, P.y, carH, CL, CW, '#f7f7f4', {sign: true, brake: P.brk > 0.05, blink: P.sig, roof: 'rgba(40,90,200,.25)'});
-  // traffic light heads
-  for (const J of C.juncs) {
-    if (!J.light) continue;
-    const q = posAt(C, J.stopS + 0.6, J.inc.n * LW / 2);
-    if (Math.abs(q.x - cam.x) > 110 || Math.abs(q.y - cam.y) > 110) continue;
-    const lc = lampColors(phaseOf(J.light, G.t));
-    ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.h);
-    ctx.fillStyle = '#16181c'; rrect(-0.55, -2.1, 1.1, 4.2, 0.3); ctx.fill();
-    [['r', '#ff3b30', -1.5], ['y', '#ffcc00', -0.5], ['a', '#2fe06c', 0.5], ['g', '#2fe06c', 1.5]].forEach(([k, col, r]) => {
-      ctx.fillStyle = lc[k] ? col : '#33373e'; ctx.beginPath(); ctx.arc(0, -r, 0.4, 0, 7); ctx.fill();
-      if (k === 'a') { ctx.fillStyle = lc.a ? '#0b3' : '#222'; ctx.beginPath(); ctx.moveTo(0, -r + 0.25); ctx.lineTo(0, -r - 0.25); ctx.lineTo(0.22, -r); ctx.fill(); }
-    });
-    ctx.restore();
-  }
-  ctx.restore();
-  // labels
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  for (const b of S.blds) if (b.name) {
-    const [sx, sy] = w2s(b.x, b.y); if (sx < -80 || sx > W + 80 || sy < -30 || sy > H + 30) continue;
-    ctx.font = '700 13px "Noto Sans KR",sans-serif'; const tw = ctx.measureText(b.name).width;
-    ctx.fillStyle = 'rgba(255,255,255,.9)'; rrect(sx - tw / 2 - 6, sy - 11, tw + 12, 22, 6); ctx.fill();
-    ctx.fillStyle = '#3a2b00'; ctx.fillText(b.name, sx, sy);
-  }
-  for (const b of C.bridges) { const [sx, sy] = w2s(b.x, b.y); ctx.font = '700 13px "Noto Sans KR",sans-serif'; ctx.fillStyle = '#0d4c78'; ctx.fillText('경인아라뱃길', sx + 120, sy); ctx.fillText('경인아라뱃길', sx - 120, sy); }
-  if (S.finishPos) { const [sx, sy] = w2s(S.finishPos.x, S.finishPos.y); ctx.font = '400 18px "Black Han Sans",sans-serif'; ctx.fillStyle = '#ffcc00'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText('종료', sx, sy); ctx.fillText('종료', sx, sy); }
-  hud();
+  r.setRenderTarget(null);
 }
 
+function render3D() {
+  const C = G.C, P = G.P, R = R3;
+  R.frame++;
+  const pos = posAt(C, P.s, P.d), carH = pos.h + (P.curJ ? 0 : P.yaw);
+  P.h = carH; P.x = pos.x; P.y = pos.y;
+  const pe = elevAt(C, P.s);
+  pose(PLY, pos.x, pos.y, pe, carH, Math.atan(slopeAt(C, P.s)));
+  setTail(PLY, P.brk > 0.05);
+  const blOn = Math.floor(G.t * 3) % 2 === 0;
+  PLY.userData.bl.visible = P.sig === -1 && blOn; PLY.userData.br.visible = P.sig === 1 && blOn;
+  const pk = pieceAt(C, P.s), wTgt = Math.max(-4.2, Math.min(4.2, (P.curJ ? -kappa(pk) * 15 : 0) + P.latV * 1.6));
+  G.wheelA += (wTgt - G.wheelA) * Math.min(1, G.dt * 6); PLY.userData.wheel.rotation.x = G.wheelA;
+  // traffic
+  const seen = new Set();
+  for (const c of G.cars) {
+    let x, y, h, e = 0, pitch = 0;
+    if (c.free) { x = c.x; y = c.y; h = c.h; }
+    else { const q = posAt(C, c.s, c.d); x = q.x; y = q.y; h = c.opp ? q.h + Math.PI : q.h; e = elevAt(C, c.s); pitch = Math.atan(slopeAt(C, c.s)) * (c.opp ? -1 : 1); }
+    if (Math.abs(x - P.x) > 360 || Math.abs(y - P.y) > 360) continue;
+    const o = carObj(c); seen.add(c); pose(o, x, y, e, h, pitch);
+    setTail(o, !c.opp && (c.v < 0.6 || c.a < -1.2));
+    if (c.amb) { const f = Math.floor(G.t * 6) % 2; o.userData.bar1.material = f ? MAT.barR : MAT.barOff; o.userData.bar2.material = f ? MAT.barOff : MAT.barB; }
+  }
+  for (const [c, o] of R.pool.map) if (!seen.has(c)) releaseCar(c, o);
+  // pedestrians
+  const pseen = new Set();
+  for (const cw of C.cws) for (const q of cw.peds) {
+    let o = R.peds.map.get(q);
+    if (!o) { o = R.peds.free.pop() || makePed(); o.userData.torso.material = bodyMat(q.col); R.scene.add(o); R.peds.map.set(q, o); }
+    pseen.add(q);
+    const w = posAt(C, q.s, q.d); o.position.set(w.x, Y_ASPH, -w.y); o.rotation.y = w.h + (q.dir < 0 ? Math.PI / 2 : -Math.PI / 2);
+    const sw = Math.sin(q.ph) * 0.5; o.userData.legL.rotation.z = sw; o.userData.legR.rotation.z = -sw;
+  }
+  for (const [q, o] of R.peds.map) if (!pseen.has(q)) { R.scene.remove(o); R.peds.free.push(o); R.peds.map.delete(q); }
+  // signals
+  for (const S of G.W.signals) {
+    const ph = phaseOf(S.J.light, G.t); if (ph === S.ph) continue; S.ph = ph;
+    const lc = lampColors(ph); [lc.r, lc.y, lc.a, lc.g].forEach((on, i) => { S.l[i].material = S.mats[i][on ? 0 : 1]; });
+  }
+  for (const S of G.W.pedSigs) { const g = !!S.cw.green; if (g === S.st) continue; S.st = g; S.r.material = g ? MAT.pRoff : MAT.pRon; S.g.material = g ? MAT.pGon : MAT.pGoff; }
+  updateTrain(G.paused ? 0 : G.dt);
+  updateCamera(pos, pe, carH);
+  // sun & shadows follow the car
+  const fx = Math.cos(carH), fy = Math.sin(carH), tx = P.x + fx * 28, ty = P.y + fy * 28;
+  R.sun.target.position.set(tx, pe, -ty); R.sun.position.set(tx - 130 * 0.45, pe + 130 * 0.8, -ty + 130 * 0.38); R.sun.target.updateMatrixWorld();
+  R.sky.position.copy(R.cam.position);
+  if (R.renderer.shadowMap.enabled) R.renderer.shadowMap.needsUpdate = true;
+  const rects = mirrorRects();
+  renderMirrors(rects);
+  R.renderer.render(R.scene, R.cam);
+  if (rects.L || rects.R || rects.C) {
+    R.ocam.right = W; R.ocam.top = H; R.ocam.updateProjectionMatrix();
+    R.renderer.autoClear = false; R.renderer.clearDepth(); R.renderer.render(R.oscene, R.ocam); R.renderer.autoClear = true;
+  }
+  G.rects = rects;
+}
+function updateCamera(pos, pe, carH) {
+  const cam = R3.cam, P = G.P;
+  let dh = carH - G.cam.h; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI;
+  G.cam.h += dh * Math.min(1, G.dt * 3.2);
+  const fx = Math.cos(G.cam.h), fy = Math.sin(G.cam.h), asp = W / H;
+  const vf = hf => Math.max(48, Math.min(86, 2 * Math.atan(Math.tan(hf * DEG / 2) / asp) / DEG));
+  cam.up.set(0, 1, 0);
+  if (G.view === 'cockpit') {
+    const lk = G.look && G.t - G.look.t < 1.0 ? G.look : null;
+    let yaw = 0; if (lk) { const t = G.t - lk.t; yaw = lk.side * 1.15 * Math.max(0, Math.min(1, t / 0.15, (1.0 - t) / 0.3)); }
+    G.headYaw += (yaw - G.headYaw) * Math.min(1, G.dt * 14);
+    PLY.updateMatrixWorld();
+    _v.set(-0.14, 1.23, -0.38).applyMatrix4(PLY.matrixWorld);
+    _v2.set(-0.14 + Math.cos(G.headYaw), 1.23 - 0.075, -0.38 + Math.sin(G.headYaw)).applyMatrix4(PLY.matrixWorld);
+    cam.position.copy(_v); cam.lookAt(_v2); cam.fov = vf(86); cam.near = 0.08; cam.layers.enable(1);
+  } else if (G.view === 'top') {
+    cam.position.set(P.x + fx * 12, pe + 64, -(P.y + fy * 12)); cam.up.set(fx, 0, -fy); cam.lookAt(P.x + fx * 12, pe, -(P.y + fy * 12));
+    cam.fov = asp < 1 ? 62 : 48; cam.near = 1; cam.layers.disable(1);
+  } else {
+    const back = 8.4, up = 3.25;
+    cam.position.set(P.x - fx * back, pe + up, -(P.y - fy * back)); cam.lookAt(P.x + fx * 7, pe + 1.05, -(P.y + fy * 7));
+    cam.fov = vf(78); cam.near = 0.3; cam.layers.disable(1);
+  }
+  cam.aspect = asp; cam.clearViewOffset();
+  // keep the car above the bottom HUD (tall phone screens): shift the image instead of tilting the camera
+  let shift = 0;
+  if (G.view !== 'cockpit') {
+    cam.updateMatrixWorld(); PLY.updateMatrixWorld();
+    const lim = hudLayout().by - 14;
+    for (const lx of [-2.3, 2.3]) { _v.set(lx, 0.2, 0).applyMatrix4(PLY.matrixWorld).project(cam); shift = Math.max(shift, (1 - _v.y) / 2 * H - lim); }
+    shift = Math.max(0, Math.min(H * 0.3, shift));
+  }
+  G.camShift = G.camShift < 0 ? shift : G.camShift + (shift - G.camShift) * Math.min(1, G.dt * 4);
+  if (G.camShift > 0.5) cam.setViewOffset(W, H, 0, G.camShift, W, H); else cam.updateProjectionMatrix();
+}
+
+/* ================================================================== HUD (2D overlay) */
+const hc = $('hud'), ctx = hc.getContext('2d');
+let W = innerWidth, H = innerHeight, DPR = 1;
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  hc.width = W * DPR; hc.height = H * DPR;
+  if (R3.renderer) { R3.renderer.setSize(W, H, false); }
+}
+addEventListener('resize', resize);
+function rrect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 function panel(x, y, w, h, a = 0.78) { ctx.fillStyle = `rgba(18,20,25,${a})`; rrect(x, y, w, h, 10); ctx.fill(); }
 function wrapText(t, maxW) {
   const out = []; let line = '';
@@ -1157,70 +2075,84 @@ function drawMini(c2, C, x, y, w, h, pS, opts = {}) {
   }
   const st = m(C.mm[0][0], C.mm[0][1]), en = m(C.mm[C.mm.length - 1][0], C.mm[C.mm.length - 1][1]);
   [[st, '출발', '#1f4fd0'], [en, '종료', '#f07c1e']].forEach(([[a, b], t, col]) => { c2.fillStyle = col; c2.beginPath(); c2.arc(a, b, 11, 0, 7); c2.fill(); c2.fillStyle = '#fff'; c2.fillText(t, a, b + 0.5); });
-  if (pS != null) { const q = posAt(C, pS); const [a, b] = m(q.x, q.y); c2.fillStyle = '#ffcc00'; c2.strokeStyle = '#000'; c2.lineWidth = 2; c2.beginPath(); c2.arc(a, b, 5.5, 0, 7); c2.fill(); c2.stroke(); }
+  if (pS != null && opts.dot !== false) { const q = posAt(C, pS); const [a, b] = m(q.x, q.y); c2.fillStyle = '#ffcc00'; c2.strokeStyle = '#000'; c2.lineWidth = 2; c2.beginPath(); c2.arc(a, b, 5.5, 0, 7); c2.fill(); c2.stroke(); }
+  return m;
 }
 
-const ORD = ['첫', '두', '세', '네', '다섯', '여섯', '일곱'];
-const TURN_NM = {L: '좌회전', R: '우회전', U: '유턴'};
-function turnInfo(front) {
-  const C = G.C, J = C.juncs.find(j => j.k !== 'S' && j.s0 > front);
-  if (!J) return null;
-  const before = C.juncs.filter(j => j.k === 'S' && j.stopS > front && j.s0 < J.s0).map(j => ({s: j.stopS, kind: '사거리'}))
-    .concat(C.tees.filter(t => t.s - 6 > front && t.s < J.stopS).map(t => ({s: t.s - 6, kind: '삼거리'})))
-    .sort((a, b) => a.s - b.s);
-  return {J, before, n: before.length + 1, nm: TURN_NM[J.k], d: J.stopS - front};
-}
-function turnPhrase(ti) {
-  return ti.n === 1 ? `다음 교차로에서 ${ti.nm}` : `교차로 ${ti.n - 1}개 지나 ${ORD[ti.n - 1] || ti.n} 번째 교차로에서 ${ti.nm}`;
-}
-function turnNotes() {
-  const P = G.P, front = P.s + HALF, ti = turnInfo(front);
-  if (!ti || !ti.before.length) return;
-  const x = ti.before[0];
-  G.noted = G.noted || new Set();
-  if (x.s - front < 40 && !G.noted.has(x.s)) {
-    G.noted.add(x.s);
-    const left = ti.n - 1;
-    toast(`이 ${x.kind}는 직진 · ${ti.nm}은 ${left === 1 ? '다음' : ORD[left - 1] + ' 번째'} 교차로`, 'info', 3.2);
+function drawLabels() {
+  const cam = R3.cam; cam.getWorldDirection(_v2);
+  const maxD = G.view === 'top' ? 230 : 175;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const L of G.W.labels) {
+    _v.set(L.x, L.z, -L.y);
+    const dx = _v.x - cam.position.x, dy = _v.y - cam.position.y, dz = _v.z - cam.position.z, dist = Math.hypot(dx, dy, dz);
+    if (dist > maxD || dist < 3 || dx * _v2.x + dy * _v2.y + dz * _v2.z <= 0) continue;
+    _v.project(cam); const sx = (_v.x + 1) / 2 * W, sy = (1 - _v.y) / 2 * H;
+    if (sx < -60 || sx > W + 60 || sy < -20 || sy > H + 20) continue;
+    const a = Math.min(1, (maxD - dist) / 50), small = dist > 90 || W < 640 || H < 520;
+    ctx.globalAlpha = a;
+    ctx.font = `700 ${small ? 11 : 13}px "Noto Sans KR",sans-serif`; const tw = ctx.measureText(L.name).width;
+    const col = L.kind === 'junction' ? ['rgba(29,79,156,.92)', '#fff'] : L.kind === 'water' ? ['rgba(255,255,255,.85)', '#0d4c78'] : L.kind === 'finish' ? ['rgba(255,204,0,.95)', '#222'] : ['rgba(255,255,255,.9)', '#3a2b00'];
+    ctx.fillStyle = col[0]; rrect(sx - tw / 2 - 6, sy - (small ? 9 : 11), tw + 12, small ? 18 : 22, 6); ctx.fill();
+    ctx.fillStyle = col[1]; ctx.fillText(L.name, sx, sy + 0.5);
   }
+  ctx.globalAlpha = 1;
 }
 
-function nextAction() {
-  const P = G.P, C = G.C;
-  let best = null;
-  for (const e of C.events) if (!e.done && e.lane && e.s > P.s && e.s - P.s < 320) { best = {d: e.s - P.s, txt: `${e.lane.join('·')}차로 확인`, lanes: e.lane}; break; }
-  const J = C.juncs.find(j => j.s0 > P.s);
-  if (J && J.s0 - P.s < 320 && (J.entry || J.k !== 'S')) {
-    const nm = {S: '직진', L: '좌회전', R: '우회전', U: '유턴'}[J.k];
-    const ti = J.k !== 'S' ? turnInfo(P.s + HALF) : null, ord = ti && ti.J === J && ti.n > 1 ? `${ORD[ti.n - 1]} 번째 교차로 ` : '';
-    const cand = {d: J.stopS - P.s - HALF, txt: `${ord}${nm}${J.entry ? ' · ' + J.entry.join('·') + '차로에서' : ''}`, lanes: J.entry};
-    if (!best || cand.d < best.d) best = cand;
+function mirrorFrames() {
+  const rects = G.rects || {}, P = G.P;
+  for (const k of ['L', 'R', 'C']) {
+    const rc = rects[k]; if (!rc) continue;
+    ctx.lineWidth = 5; ctx.strokeStyle = '#111317'; rrect(rc.x - 2, rc.y - 2, rc.w + 4, rc.h + 4, k === 'C' ? 8 : 12); ctx.stroke();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,.35)'; rrect(rc.x - 3.5, rc.y - 3.5, rc.w + 7, rc.h + 7, k === 'C' ? 9 : 13); ctx.stroke();
+    if (k === 'C') continue;
+    const side = k === 'L' ? -1 : 1, info = laneDanger(side);
+    const recent = G.t - (side < 0 ? P.lookL : P.lookR) < 5;
+    ctx.font = '700 12px "Noto Sans KR",sans-serif'; ctx.textAlign = 'center';
+    const txt = info.none ? (side < 0 ? '좌측 · 중앙선' : '우측 · 차로 없음') : `${side < 0 ? '좌측' : '우측'} ${info.lane}차로 · ${info.danger ? '위험 · 대기' : '안전'}`;
+    const tw = ctx.measureText(txt).width + 16, tx = rc.x + rc.w / 2, ty = rc.y + rc.h + 6;
+    ctx.fillStyle = info.danger ? 'rgba(190,30,30,.92)' : info.none ? 'rgba(18,20,25,.85)' : 'rgba(25,120,60,.9)'; rrect(tx - tw / 2, ty, tw, 20, 10); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(txt, tx, ty + 14);
+    if (recent) { ctx.fillStyle = '#5fe08a'; ctx.font = '700 11px "Noto Sans KR",sans-serif'; ctx.fillText('확인✓', rc.x + (side < 0 ? 26 : rc.w - 26), rc.y + 14); }
   }
-  if (C.finish && C.finish.s - P.s < 260) { const cand = {d: C.finish.s - 12 - P.s, txt: `종료지점 정차 · ${C.finish.lane}차로`, lanes: [C.finish.lane]}; if (!best || cand.d < best.d) best = cand; }
-  return best;
+}
+function laneDanger(side) {
+  const P = G.P, p = pieceAt(G.C, P.s), tl = P.lane + side;
+  if (P.curJ || tl < 1 || tl > p.n) return {none: true};
+  let danger = false;
+  for (const c of G.cars) {
+    if (c.free || c.opp || Math.abs(c.d - laneC(tl)) > 1.6) continue;
+    const ds = c.s - P.s; if (ds > 8 || ds < -50) continue;
+    const gap = -ds - (c.len + CL) / 2;
+    if (gap < 5 || (gap < 22 && c.v > P.v + 1.5)) danger = true;
+  }
+  return {lane: tl, danger};
 }
 
 function hud() {
-  const P = G.P, C = G.C, p = pieceAt(C, P.s), narrow = W < 640;
+  const P = G.P, C = G.C, p = pieceAt(C, P.s), LAY = hudLayout(), narrow = LAY.narrow;
   const fontB = '"Noto Sans KR",sans-serif';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
+  drawLabels();
+  mirrorFrames();
   // top-left: score & counters
   panel(10, 10, 150, 92);
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = C.def.color; ctx.font = `400 18px "Black Han Sans",sans-serif`; ctx.fillText(`${C.def.id}코스`, 20, 34);
+  ctx.fillStyle = C.def.color; ctx.font = `400 18px "Black Han Sans",sans-serif`; ctx.fillText(`${C.def.id}코스${G.practice ? ' 연습' : ''}`, 20, 34);
   ctx.fillStyle = G.score >= 80 ? '#fff' : '#ff8a6a'; ctx.font = `900 24px ${fontB}`; ctx.textAlign = 'right'; ctx.fillText(`${Math.max(0, G.score)}점`, 150, 36);
   ctx.textAlign = 'left'; ctx.font = `400 12px ${fontB}`; ctx.fillStyle = '#c9ccd3';
   ctx.fillText(`급제동 ${P.cntBrake}/3 · 급출발 ${P.cntStart}/3`, 20, 60);
-  ctx.fillText(`급조작 ${P.cntSwerve}/3 · 감점 ${G.deds.length}건`, 20, 78);
+  ctx.fillText(G.practice ? `급조작 ${P.cntSwerve}/3 · 실격사유 ${G.dqs.length}` : `급조작 ${P.cntSwerve}/3 · 감점 ${G.deds.length}건`, 20, 78);
   ctx.fillStyle = P.belt ? '#5fe08a' : '#ff6b6b'; ctx.fillText(P.belt ? '● 안전띠 착용' : '● 안전띠 미착용 (B)', 20, 95);
   // minimap
-  const mw = narrow ? Math.min(118, W * 0.3) : 170, mh = mw;
+  const mw = LAY.mw, mh = mw;
   panel(W - mw - 10, 10, mw, mh, 0.55);
   ctx.save(); rrect(W - mw - 10, 10, mw, mh, 10); ctx.clip();
   ctx.fillStyle = 'rgba(233,238,226,.92)'; ctx.fillRect(W - mw - 10, 10, mw, mh);
   drawMini(ctx, C, W - mw - 10, 10, mw, mh, P.s, {lw: narrow ? 2.5 : 3.5});
   ctx.restore();
   // instruction box
-  const ix = narrow ? 10 : 170, iw = narrow ? W - 20 : W - 170 - mw - 30, iy = narrow ? 150 : 10;
+  const ix = narrow ? 10 : 170, iw = narrow ? W - 20 : W - 170 - mw - 30 - (LAY.land ? 148 : 0), iy = narrow ? 150 : 10;
   if (G.instr) {
     ctx.font = `700 ${narrow ? 14 : 16}px ${fontB}`;
     const lines = wrapText(G.instr.text, iw - 62).slice(0, 4);
@@ -1233,9 +2165,10 @@ function hud() {
   }
   // next light
   const J = C.juncs.find(j => !j.passed && j.light && j.stopS - (P.s + HALF) > -1);
-  let ly = narrow ? 150 + (G.instr ? 110 : 0) : mh + 20;
+  let ly = narrow ? 150 + (G.instr ? 110 : 0) : LAY.land ? 10 : mh + 20;
+  const sx2 = LAY.land ? W - mw - 18 - 140 : W - 150;
   if (J && J.stopS - P.s < 170) {
-    const ph = phaseOf(J.light, G.t), lc = lampColors(ph), lx = W - 150;
+    const ph = phaseOf(J.light, G.t), lc = lampColors(ph), lx = sx2;
     panel(lx, ly, 140, 66);
     ctx.fillStyle = '#c9ccd3'; ctx.font = `400 11px ${fontB}`; ctx.textAlign = 'left'; ctx.fillText(`전방 신호 · ${Math.max(0, Math.round(J.stopS - P.s - HALF))}m`, lx + 10, ly + 16);
     [['r', '#ff3b30'], ['y', '#ffcc00'], ['a', '#2fe06c'], ['g', '#2fe06c']].forEach(([k, col], i) => {
@@ -1247,24 +2180,26 @@ function hud() {
   }
   const cw = C.cws.find(c => !c.passed && c.s0 - P.s < 90 && c.s0 - P.s > -2);
   if (cw) {
-    const lx = W - 150; panel(lx, ly, 140, 40);
+    const lx = sx2; panel(lx, ly, 140, 40);
     ctx.fillStyle = cw.green ? '#2fe06c' : '#ff3b30'; ctx.beginPath(); ctx.arc(lx + 20, ly + 20, 10, 0, 7); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.font = `700 12px ${fontB}`; ctx.textAlign = 'left'; ctx.fillText(cw.green ? '보행신호 녹색' : '보행신호 적색', lx + 38, ly + 18);
     ctx.font = `400 11px ${fontB}`; ctx.fillStyle = '#c9ccd3'; ctx.fillText(`보행자 ${cw.peds.length}명`, lx + 38, ly + 33);
   }
   // bottom: speed, lanes, indicators
-  const by = H - (isTouch ? 262 : 96);
+  const by = LAY.by;
   const kmh = Math.round(P.v * 3.6);
+  ctx.save(); ctx.translate(LAY.sx - 10, 0);
   panel(10, by, 176, 84);
   ctx.textAlign = 'left'; ctx.fillStyle = kmh > p.lim ? '#ff6b6b' : '#fff'; ctx.font = `900 40px ${fontB}`; ctx.fillText(String(kmh), 20, by + 50);
   ctx.font = `400 12px ${fontB}`; ctx.fillStyle = '#c9ccd3'; ctx.fillText('km/h', 22, by + 70);
+  ctx.font = `900 13px ${fontB}`; ctx.fillStyle = P.engine ? (P.gear === 'D' ? '#5fe08a' : '#ffcc00') : '#ff6b6b'; ctx.fillText(P.engine ? P.gear : 'OFF', 64, by + 70);
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(150, by + 32, 21, 0, 7); ctx.fill(); ctx.strokeStyle = '#d0021b'; ctx.lineWidth = 5; ctx.stroke();
   ctx.fillStyle = '#111'; ctx.font = `900 16px ${fontB}`; ctx.textAlign = 'center'; ctx.fillText(String(p.lim), 150, by + 38);
-  // pedals
   const pb = (x, val, col, lab) => { ctx.fillStyle = '#2b2f37'; ctx.fillRect(x, by + 58, 34, 8); ctx.fillStyle = col; ctx.fillRect(x, by + 58, 34 * val, 8); ctx.fillStyle = '#9aa'; ctx.font = `400 10px ${fontB}`; ctx.fillText(lab, x + 17, by + 78); };
-  pb(84, P.thr, P.thr > 0.72 ? '#ff6b6b' : '#5fe08a', '가속'); pb(126, P.brk, P.brk > 0.72 ? '#ff6b6b' : '#ffb84d', '브레이크');
+  pb(98, P.thr, P.thr > 0.72 ? '#ff6b6b' : '#5fe08a', '가속'); pb(138, P.brk, P.brk > 0.72 ? '#ff6b6b' : '#ffb84d', '브레이크');
+  ctx.restore();
   // blinkers + lanes widget
-  const lx = 196, lw = Math.min(W - lx - 10, 260);
+  const lx = LAY.lx, lw = LAY.lw;
   panel(lx, by, lw, 84);
   const on = Math.floor(G.t * 3) % 2 === 0;
   ctx.font = `900 22px ${fontB}`; ctx.textAlign = 'center';
@@ -1279,76 +2214,38 @@ function hud() {
     ctx.fillRect(x0 + (i - 1) * cellW + 2, by + 12, cellW - 4, 26);
     ctx.fillStyle = i === P.lane ? '#111' : '#dfe2e8'; ctx.font = `700 12px ${fontB}`; ctx.fillText(String(i), x0 + (i - 1) * cellW + cellW / 2, by + 30);
   }
-  ctx.font = `700 12px ${fontB}`; ctx.fillStyle = '#c9ccd3';
   ctx.font = `700 10px ${fontB}`;
   ctx.fillStyle = G.t - P.lookL < 5 ? '#5fe08a' : '#5a606a'; ctx.fillText('확인✓', lx + 20, by + 50);
   ctx.fillStyle = G.t - P.lookR < 5 ? '#5fe08a' : '#5a606a'; ctx.fillText('확인✓', lx + lw - 20, by + 50);
   ctx.font = `700 12px ${fontB}`; ctx.fillStyle = '#c9ccd3';
-  ctx.fillText(na ? `${Math.max(0, Math.round(na.d))}m · ${na.txt}` : (isSolid(P.s) ? '실선 구간 · 차로변경 금지' : ''), lx + lw / 2, by + 60);
+  ctx.fillText(na ? `${Math.max(0, Math.round(na.d))}m · ${na.txt}` : (isSolid(P.s) ? '실선 구간 · 차로변경 금지' : ''), lx + lw / 2, by + 60, lw - 12);
   const ti = P.curJ ? null : turnInfo(P.s + HALF);
-  if (ti) { ctx.fillStyle = '#ffcc00'; ctx.font = `700 11px ${fontB}`; ctx.fillText(`▶ ${ti.n === 1 ? '다음' : ORD[ti.n - 1] + ' 번째'} 교차로 ${ti.nm} · ${Math.max(0, Math.round(ti.d))}m`, lx + lw / 2, by + 77); }
-  // mirror panel
-  if (G.mirror && G.t - G.mirror.t < 1.8) mirrorPanel();
+  if (ti) { ctx.fillStyle = '#ffcc00'; ctx.font = `700 11px ${fontB}`; ctx.fillText(`▶ ${ti.n === 1 ? '다음' : ORD[ti.n - 1] + ' 번째'} 교차로 ${ti.nm} · ${Math.max(0, Math.round(ti.d))}m`, lx + lw / 2, by + 77, lw - 12); }
   // toasts
   ctx.textAlign = 'center';
-  const now = G.t; let ty = H * 0.42;
+  const now = G.t; let ty = H * (G.view === 'cockpit' ? 0.36 : 0.42);
   G.toasts = G.toasts.filter(t => now - t.t < t.life);
   for (const t of G.toasts) {
-    ctx.font = `700 ${t.kind === 'dq' ? 20 : 15}px ${fontB}`;
-    const tw = ctx.measureText(t.msg).width + 26;
-    const a = Math.min(1, (t.life - (now - t.t)) * 2);
-    ctx.globalAlpha = a;
+    ctx.font = `700 ${t.kind === 'dq' ? 19 : 15}px ${fontB}`;
+    const tw = Math.min(W - 16, ctx.measureText(t.msg).width + 26);
+    ctx.globalAlpha = Math.min(1, (t.life - (now - t.t)) * 2);
     ctx.fillStyle = {bad: 'rgba(190,40,40,.92)', dq: 'rgba(150,0,0,.95)', good: 'rgba(30,140,70,.92)', info: 'rgba(25,30,40,.9)', warn: 'rgba(210,120,0,.95)'}[t.kind];
     rrect(W / 2 - tw / 2, ty - 18, tw, 34, 17); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.fillText(t.msg, W / 2, ty + 5);
+    ctx.fillStyle = '#fff'; ctx.fillText(t.msg, W / 2, ty + 5, W - 30);
     ctx.globalAlpha = 1; ty += 40;
-  }
-  if (!P.started && !G.over) {
-    ctx.font = `700 14px ${fontB}`; ctx.fillStyle = '#fff';
-    const steps = [[P.belt, '안전띠 착용 (B)'], [P.sig === -1, '좌측 방향지시등 (Q)'], [false, '천천히 가속 (↑)']];
-    const bx = W / 2 - 110, byy = H * 0.42 + 46;
-    panel(bx, byy, 220, 86, 0.85);
-    steps.forEach(([ok, t], i) => { ctx.textAlign = 'left'; ctx.fillStyle = ok ? '#5fe08a' : '#fff'; ctx.fillText(`${ok ? '✓' : (i + 1) + '.'} ${t}`, bx + 18, byy + 26 + i * 24); });
   }
   if (G.over) {
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(0, 0, W, H);
     ctx.font = `400 ${narrow ? 54 : 76}px "Black Han Sans",sans-serif`; ctx.textAlign = 'center';
     const ok = G.pass && G.score >= 70;
-    ctx.fillStyle = ok ? '#5fe08a' : '#ff4a4a'; ctx.fillText(ok ? '시험 종료' : '실격', W / 2, H * 0.3);
+    ctx.fillStyle = ok || G.practice ? '#5fe08a' : '#ff4a4a'; ctx.fillText(ok || G.practice ? (G.practice ? '연습 종료' : '시험 종료') : '실격', W / 2, H * 0.3);
   }
   if (!isTouch && !narrow) {
-    ctx.textAlign = 'right'; ctx.font = `400 12px ${fontB}`; ctx.fillStyle = 'rgba(20,22,26,.75)';
-    ctx.fillText('↑가속 ↓브레이크 ←→핸들 · Q/E 깜빡이 · A/D 미러확인 · B 안전띠 · P 일시정지', W - 12, H - 12);
+    ctx.textAlign = 'right'; ctx.font = `400 12px ${fontB}`;
+    const hint = '↑가속 ↓브레이크 ←→핸들 · Q/E 깜빡이 · A/D 미러확인 · V 시점 · P 일시정지';
+    const tw = ctx.measureText(hint).width; ctx.fillStyle = 'rgba(18,20,25,.6)'; rrect(W - tw - 22, H - 30, tw + 16, 22, 8); ctx.fill();
+    ctx.fillStyle = '#e8e8e8'; ctx.fillText(hint, W - 14, H - 14);
   }
-}
-
-function mirrorPanel() {
-  const P = G.P, side = G.mirror.side, p = pieceAt(G.C, P.s);
-  const tl = P.lane + side, x = side < 0 ? 12 : W - 172, y = H * 0.28, w = 160, h = 170;
-  panel(x, y, w, h, 0.9);
-  ctx.textAlign = 'center'; ctx.fillStyle = '#ffcc00'; ctx.font = '700 13px "Noto Sans KR",sans-serif';
-  ctx.fillText(side < 0 ? '좌측 사이드미러' : '우측 사이드미러', x + w / 2, y + 20);
-  const sx = x + 20, sw = w - 40, sy = y + 30, sh = h - 44;
-  ctx.fillStyle = '#3e434b'; ctx.fillRect(sx, sy, sw, sh);
-  if (tl < 1 || tl > p.n) {
-    ctx.fillStyle = '#ff8a6a'; ctx.font = '700 13px "Noto Sans KR",sans-serif';
-    ctx.fillText(tl < 1 ? '중앙선' : '차로 없음 (연석)', x + w / 2, sy + sh / 2); return;
-  }
-  ctx.fillStyle = '#dfe2e8'; ctx.font = '400 11px "Noto Sans KR",sans-serif'; ctx.fillText(`${tl}차로 · 뒤 50m`, x + w / 2, sy + 12);
-  const sc = sh / 55, y0 = sy + 8 * sc;
-  ctx.fillStyle = 'rgba(255,204,0,.6)'; ctx.fillRect(sx + sw / 2 - 8, y0 - 4, 16, 8);
-  let danger = false;
-  for (const c of G.cars) {
-    if (c.free || c.opp || Math.abs(c.d - laneC(tl)) > 1.6) continue;
-    const ds = c.s - P.s; if (ds > 8 || ds < -50) continue;
-    const yy = y0 - ds * sc, gap = -ds - (c.len + CL) / 2;
-    const bad = (gap < 5) || (gap < 22 && c.v > P.v + 1.5);
-    danger = danger || bad;
-    ctx.fillStyle = bad ? '#ff4a4a' : c.amb ? '#fff' : '#9fd0ff'; ctx.fillRect(sx + sw / 2 - 9, yy - c.len * sc / 2, 18, c.len * sc);
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText(`${Math.max(0, Math.round(-ds))}m`, sx + sw / 2 + 12, yy + 4); ctx.textAlign = 'center';
-  }
-  ctx.font = '700 13px "Noto Sans KR",sans-serif'; ctx.fillStyle = danger ? '#ff4a4a' : '#5fe08a';
-  ctx.fillText(danger ? '위험 · 대기' : '안전', x + w / 2, y + h - 6);
 }
 
 /* ------------------------------------------------------------------ menu */
@@ -1356,12 +2253,12 @@ function buildMenu() {
   const host = $('cards');
   COURSES.forEach((def, i) => {
     const el = document.createElement('div'); el.className = 'card';
-    el.innerHTML = `<div class="top"></div><canvas></canvas><div class="body"><div class="route"></div><div class="pts"></div><button class="go">이 코스로 시험 시작</button></div>`;
+    el.innerHTML = `<div class="top"></div><canvas></canvas><div class="body"><div class="route"></div><div class="pts"></div><button class="go">이 코스로 시작</button></div>`;
     el.querySelector('.top').style.background = def.color;
     el.querySelector('.top').textContent = `${def.id}코스`;
     el.querySelector('.route').textContent = `${def.from} → ${def.to}`;
     el.querySelector('.pts').textContent = def.pts;
-    el.querySelector('button').onclick = () => { audio(); newGame(i); };
+    const btn = el.querySelector('button'); btn.onclick = () => { audio(); newGame(i); }; btn.disabled = !HAS3D;
     host.appendChild(el);
     const c = el.querySelector('canvas');
     requestAnimationFrame(() => {
@@ -1373,20 +2270,24 @@ function buildMenu() {
   });
 }
 buildMenu();
+if (!HAS3D) $('err').hidden = false;
+else { try { init3D(); } catch (e) { console.error(e); $('err').hidden = false; $('err').textContent = '3D 그래픽을 초기화하지 못했습니다: ' + e.message; document.querySelectorAll('.card button').forEach(b => b.disabled = true); } }
+try { document.fonts.load('900 40px "Noto Sans KR"'); document.fonts.load('700 13px "Noto Sans KR"'); document.fonts.load('400 20px "Black Han Sans"'); } catch (e) {}
+resize(); syncButtons();
 
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; G.dt = dt;
   if (G.mode === 'play' && G.C) {
     if (!G.paused && !G.manual) step(dt);
-    render();
-  } else {
-    ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.fillStyle = '#14161b'; ctx.fillRect(0, 0, W, H);
-  }
+    if (!G.noRender && R3.renderer) { render3D(); hud(); }
+    engineUpdate();
+  } else { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H); }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__G = G; window.__COURSES = COURSES; window.__K = K; window.__dbg = {nextAction, phaseOf, laneOf, pieceAt, isSolid, tap, LW, step};
+window.__G = G; window.__COURSES = COURSES; window.__K = K; window.__OPT = OPT;
+window.__dbg = {nextAction, phaseOf, laneOf, pieceAt, isSolid, tap, LW, step, render3D, hud, setView, R3, posAt, elevAt, kappa, MAT, TEX};
 }
 </script>
 </body>
